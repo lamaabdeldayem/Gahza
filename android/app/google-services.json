@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "645664025035",
+    "project_id": "zaffa-2c311",
+    "storage_bucket": "zaffa-2c311.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:645664025035:android:a16c409e4b5f9f12e02e4e",
+        "android_client_info": {
+          "package_name": "com.zaffa.zaffa"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "645664025035-o14bvcrhv8rd92r0qfj68m7o6nmpe3nv.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBK2l0jx1c7A6NONtKGYmGgIK9N50R8vi4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "645664025035-o14bvcrhv8rd92r0qfj68m7o6nmpe3nv.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
