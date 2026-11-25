@@ -1,0 +1,226 @@
+/**
+ * Zaffa Cloud Functions (requirement H – push notifications).
+ *
+ * Every step of the booking workflow is a Firestore change; these triggers
+ * turn those changes into FCM notifications for the other person. Tapping a
+ * notification opens /booking/<id> in the app (see `data.route`).
+ *
+ * IMPORTANT: Firestore triggers must run in the same region as the database.
+ * Create the database in "nam5 (United States)" or change REGION below.
+ */
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
+const { getMessaging } = require("firebase-admin/messaging");
+const { setGlobalOptions, logger } = require("firebase-functions/v2");
+const {
+  onDocumentCreated,
+  onDocumentUpdated,
+  onDocumentWritten,
+} = require("firebase-functions/v2/firestore");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
+
+const REGION = "us-central1";
+setGlobalOptions({ region: REGION, maxInstances: 5 });
+
+initializeApp();
+const db = getFirestore();
+
+// --------------------------------------------------------------------------
+// helpers
+// --------------------------------------------------------------------------
+const OCCASIONS = {
+  wedding: "wedding",
+  engagement: "engagement",
+  katb_ketab: "katb ketab",
+  henna: "henna night",
+  graduation: "graduation",
+  other: "occasion",
+};
+
+function occasionName(type) {
+  return OCCASIONS[type] || "occasion";
+}
+
+function formatDate(ts) {
+  const d = ts instanceof Timestamp ? ts.toDate() : new Date(ts);
+  return d.toLocaleDateString("en-GB", {
+    weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Cairo",
+  });
+}
+
+function egp(n) {
+  return `EGP ${Math.round(Number(n || 0)).toLocaleString("en-US")}`;
+}
+
+/** Sends a notification to every device of a user and drops dead tokens. */
+async function notifyUser(uid, title, body, bookingId, type) {
+  if (!uid) return;
+  const ref = db.collection("users").doc(uid);
+  const snap = await ref.get();
+  const tokens = (snap.get("fcmTokens") || []).filter(Boolean);
+  if (tokens.length === 0) return;
+
+  const res = await getMessaging().sendEachForMulticast({
+    tokens,
+    notification: { title, body },
+    data: {
+      type: type || "booking",
+      bookingId: bookingId || "",
+      route: bookingId ? `/booking/${bookingId}` : "/",
+    },
+    android: {
+      priority: "high",
+      notification: { channelId: "zaffa_bookings", sound: "default" },
+    },
+    apns: { payload: { aps: { sound: "default" } } },
+  });
+
+  const dead = [];
+  res.responses.forEach((r, i) => {
+    const code = r.error && r.error.code;
+    if (code === "messaging/registration-token-not-registered" ||
+        code === "messaging/invalid-registration-token") {
+      dead.push(tokens[i]);
+    }
+  });
+  if (dead.length) {
+    await ref.update({ fcmTokens: FieldValue.arrayRemove(...dead) });
+  }
+  logger.info(`notified ${uid}: ${title} (${res.successCount}/${tokens.length})`);
+}
+
+// --------------------------------------------------------------------------
+// 1. New request -> artist
+// --------------------------------------------------------------------------
+exports.onBookingCreated = onDocumentCreated("bookings/{bookingId}", async (event) => {
+  const b = event.data && event.data.data();
+  if (!b) return;
+  const people = (b.people || []).length;
+  await notifyUser(
+    b.artistId,
+    "New booking request 💄",
+    `${b.clientName || "A client"} wants you for a ${occasionName(b.occasionType)} on ` +
+      `${formatDate(b.date)} (${people} ${people === 1 ? "person" : "people"}).`,
+    event.params.bookingId,
+    "request",
+  );
+});
+
+// --------------------------------------------------------------------------
+// 2. Status changes -> the other side
+// --------------------------------------------------------------------------
+exports.onBookingUpdated = onDocumentUpdated("bookings/{bookingId}", async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  if (!before || !after || before.status === after.status) return;
+  const id = event.params.bookingId;
+  const artist = after.artistName || "Your artist";
+  const client = after.clientName || "The client";
+
+  switch (after.status) {
+    case "offered":
+      return notifyUser(after.clientId, "You have an offer ✨",
+        `${artist} offered ${egp(after.price)} for your ${occasionName(after.occasionType)}.`, id, "offer");
+    case "countered":
+      return notifyUser(after.artistId, "Counter-offer received",
+        `${client} suggested ${egp(after.clientCounter)}.`, id, "counter");
+    case "declined":
+      return notifyUser(after.clientId, "Request declined",
+        `${artist} can't make it this time. Try another artist 💕`, id, "declined");
+    case "confirmed":
+      return notifyUser(after.artistId, "Booking confirmed 🎉",
+        `${client} paid the ${egp(after.depositAmount)} deposit for ${formatDate(after.date)}.`, id, "confirmed");
+    case "cancelled":
+      return notifyUser(after.artistId, "Booking cancelled",
+        `${client} cancelled the booking for ${formatDate(after.date)}.`, id, "cancelled");
+    case "on_the_way":
+      return notifyUser(after.clientId, "Your artist is on the way 🚗",
+        `${artist} is heading to you now.`, id, "on_the_way");
+    case "arrived":
+      return notifyUser(after.clientId, "Checked in ✅",
+        `${artist} has arrived. Enjoy your glam session!`, id, "arrived");
+    case "completed":
+      return notifyUser(after.clientId, "How did it go? ⭐",
+        `Tap to review ${artist} and share your photos.`, id, "review_prompt");
+    default:
+      return null;
+  }
+});
+
+// --------------------------------------------------------------------------
+// 3. Chat messages -> the other person
+// --------------------------------------------------------------------------
+exports.onMessageCreated = onDocumentCreated(
+  "bookings/{bookingId}/messages/{messageId}",
+  async (event) => {
+    const m = event.data && event.data.data();
+    if (!m) return;
+    const bookingSnap = await db.collection("bookings").doc(event.params.bookingId).get();
+    const b = bookingSnap.data();
+    if (!b) return;
+    const fromClient = m.senderId === b.clientId;
+    const to = fromClient ? b.artistId : b.clientId;
+    const name = fromClient ? b.clientName : b.artistName;
+    const text = m.text ? String(m.text).slice(0, 120) : "📷 Photo";
+    await notifyUser(to, name || "New message", text, event.params.bookingId, "chat");
+  },
+);
+
+// --------------------------------------------------------------------------
+// 4. Reviews -> artist rating (updates live on the profile)
+// --------------------------------------------------------------------------
+exports.onReviewWritten = onDocumentWritten("reviews/{reviewId}", async (event) => {
+  const after = event.data.after.exists ? event.data.after.data() : null;
+  const before = event.data.before.exists ? event.data.before.data() : null;
+  const artistId = (after || before || {}).artistId;
+  if (!artistId) return;
+
+  const snap = await db.collection("reviews").where("artistId", "==", artistId).get();
+  let sum = 0;
+  let count = 0;
+  snap.forEach((d) => {
+    if (d.get("hidden") === true) return;
+    sum += Number(d.get("rating") || 0);
+    count += 1;
+  });
+  await db.collection("artists").doc(artistId).update({
+    rating: count ? Math.round((sum / count) * 10) / 10 : 0,
+    reviewCount: count,
+  });
+
+  if (!before && after) {
+    await notifyUser(artistId, `New ${after.rating}★ review`,
+      after.text ? String(after.text).slice(0, 120) : "A client reviewed you.",
+      after.bookingId, "review");
+  }
+});
+
+// --------------------------------------------------------------------------
+// 5. Day-before reminder (every day at 10:00 Cairo time)
+// --------------------------------------------------------------------------
+exports.dayBeforeReminder = onSchedule(
+  { schedule: "every day 10:00", timeZone: "Africa/Cairo" },
+  async () => {
+    const now = new Date();
+    // tomorrow 00:00 -> day after 00:00 in Cairo (UTC+2/+3); a 24h window
+    // starting 14h from now is close enough for a reminder.
+    const start = new Date(now.getTime() + 14 * 3600 * 1000);
+    const end = new Date(start.getTime() + 24 * 3600 * 1000);
+    const snap = await db.collection("bookings")
+      .where("status", "==", "confirmed")
+      .where("date", ">=", Timestamp.fromDate(start))
+      .where("date", "<", Timestamp.fromDate(end))
+      .get();
+    const jobs = [];
+    snap.forEach((d) => {
+      const b = d.data();
+      jobs.push(notifyUser(b.clientId, "Tomorrow is the day 💍",
+        `${b.artistName || "Your artist"} is booked for ${formatDate(b.date)}.`, d.id, "reminder"));
+      jobs.push(notifyUser(b.artistId, "Reminder for tomorrow",
+        `${b.clientName || "Client"} – ${occasionName(b.occasionType)}, ${(b.people || []).length} people.`,
+        d.id, "reminder"));
+    });
+    await Promise.all(jobs);
+    logger.info(`sent ${jobs.length} reminders`);
+  },
+);

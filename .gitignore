@@ -1,0 +1,32 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+*.iml
+.idea/
+*.log
+# Android
+/android/.gradle/
+/android/local.properties
+/android/app/debug
+/android/app/profile
+/android/app/release
+*.jks
+*.keystore
+# iOS
+**/ios/Pods/
+**/ios/Flutter/ephemeral/
+**/ios/.symlinks/
+# Cloud Functions
+functions/node_modules/
+functions/.runtimeconfig.json
+# Firebase CLI
+.firebase/
+firebase-debug.log
+firestore-debug.log
+# Secrets (Firebase client config files ARE committed on purpose:
+# teammates need them to build, and they are not secret.)
+.env
+secrets.json
+service-account*.json

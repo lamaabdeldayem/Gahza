@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// Photos: profile pictures, artist portfolios, reference looks, review photos.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isImage() {
+      return request.resource.contentType.matches('image/.*')
+        && request.resource.size < 8 * 1024 * 1024;
+    }
+
+    // users/{uid}/... : avatar, reference looks, selfies
+    match /users/{userId}/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == userId && isImage();
+    }
+    // artists/{uid}/portfolio/...
+    match /artists/{artistId}/{allPaths=**} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == artistId && isImage();
+    }
+    // reviews/{bookingId}/{clientUid}/...
+    match /reviews/{bookingId}/{clientId}/{file} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == clientId && isImage();
+    }
+    // chat images: bookings/{bookingId}/{senderUid}/...
+    match /bookings/{bookingId}/{senderId}/{file} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == senderId && isImage();
+    }
+  }
+}
