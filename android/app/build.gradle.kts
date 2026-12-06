@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.zaffa.zaffa"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
