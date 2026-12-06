@@ -1,10 +1,14 @@
 // lib/services/auth_service.dart
 //
-// Firebase Auth (requirement B): email/password + Google, persistent sessions.
+// Firebase Authentication:
+// Email/password, Google sign-in,
+// password reset and profile creation.
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../core/constants.dart';
+import '../core/validators.dart';
 import '../models/app_user.dart';
 import 'db.dart';
 
@@ -13,49 +17,135 @@ class AuthService {
 
   static FirebaseAuth get _auth => FirebaseAuth.instance;
 
+  // ==========================================
+  // AUTHENTICATION STATE
+  // ==========================================
+
   static Stream<User?> authChanges() => _auth.authStateChanges();
 
-  static Future<void> signInWithEmail(String email, String password) =>
-      _auth.signInWithEmailAndPassword(email: email.trim(), password: password);
+  // ==========================================
+  // EMAIL LOGIN
+  // ==========================================
 
-  static Future<User> signUpWithEmail(String email, String password, String name) async {
+  static Future<void> signInWithEmail(String email, String password) async {
+    if (!Validators.isValidEmail(email)) {
+      throw ArgumentError('Enter a valid email address.');
+    }
+
+    if (password.isEmpty) {
+      throw ArgumentError('Enter your password.');
+    }
+
+    await _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+  }
+
+  // ==========================================
+  // EMAIL REGISTRATION
+  // ==========================================
+
+  static Future<User> signUpWithEmail(
+    String email,
+    String password,
+    String name,
+  ) async {
+    if (!Validators.isValidName(name)) {
+      throw ArgumentError('Enter a valid name.');
+    }
+
+    if (!Validators.isValidEmail(email)) {
+      throw ArgumentError('Enter a valid email address.');
+    }
+
+    if (!Validators.isValidPassword(password)) {
+      throw ArgumentError(
+        'Password must contain at least '
+        '8 characters and one number.',
+      );
+    }
+
     final cred = await _auth.createUserWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
-    await cred.user!.updateDisplayName(name.trim());
-    return cred.user!;
+
+    final user = cred.user!;
+
+    await user.updateDisplayName(name.trim());
+
+    return user;
   }
 
-  /// Google sign-in through Firebase's own OAuth flow (no extra package).
-  /// Android needs the app's SHA-1 in the Firebase console (see SETUP.md).
+  // ==========================================
+  // GOOGLE SIGN-IN
+  // ==========================================
+
   static Future<void> signInWithGoogle() async {
     final provider = GoogleAuthProvider()..addScope('email');
+
     await _auth.signInWithProvider(provider);
   }
 
-  static Future<void> sendPasswordReset(String email) =>
-      _auth.sendPasswordResetEmail(email: email.trim());
+  // ==========================================
+  // PASSWORD RESET
+  // ==========================================
+
+  static Future<void> sendPasswordReset(String email) async {
+    if (!Validators.isValidEmail(email)) {
+      throw ArgumentError('Enter a valid email address.');
+    }
+
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
+  // ==========================================
+  // LOGOUT
+  // ==========================================
 
   static Future<void> signOut() => _auth.signOut();
 
-  /// Creates users/{uid} (and artists/{uid} for artists) after sign-up.
-  /// The user doc must exist first: the artists rule checks the role.
+  // ==========================================
+  // CREATE USER PROFILE
+  // ==========================================
+
   static Future<void> createProfile({
     required User user,
     required UserRole role,
     required String name,
     String? phone,
   }) async {
+    // Only clients and artists can register.
+    if (role != UserRole.client && role != UserRole.artist) {
+      throw ArgumentError('Invalid registration role.');
+    }
+
+    if (!Validators.isValidName(name)) {
+      throw ArgumentError('Enter a valid name.');
+    }
+
+    if (!Validators.isValidPhone(phone)) {
+      throw ArgumentError('Enter a valid Egyptian phone number.');
+    }
+
+    if (_auth.currentUser?.uid != user.uid) {
+      throw StateError('The authenticated user has changed.');
+    }
+
+    // Create the basic user document.
     await Db.users.doc(user.uid).set({
       'role': role.name,
       'name': name.trim(),
       'email': user.email ?? '',
-      'phone': phone,
+      'phone': phone!.trim(),
       'photoUrl': user.photoURL,
       'fcmTokens': <String>[],
       'createdAt': FieldValue.serverTimestamp(),
     });
+
+    // Create an initial artist profile
+    // if the selected role is artist.
     if (role == UserRole.artist) {
       await Db.artists.doc(user.uid).set({
         'displayName': name.trim(),
@@ -75,30 +165,92 @@ class AuthService {
     }
   }
 
-  /// Human-friendly message for auth errors.
+  // ==========================================
+  // FRIENDLY ERROR HANDLING
+  // ==========================================
+
   static String messageFor(Object e) {
+    if (e is ArgumentError) {
+      return e.message?.toString() ?? 'Invalid input.';
+    }
+
     if (e is FirebaseAuthException) {
       switch (e.code) {
         case 'invalid-email':
-          return 'That email address looks wrong.';
+          return 'Enter a valid email address.';
+
         case 'user-not-found':
         case 'wrong-password':
         case 'invalid-credential':
           return 'Wrong email or password.';
+
         case 'email-already-in-use':
-          return 'An account with this email already exists. Try signing in.';
+          return 'An account with this email '
+              'already exists. Try signing in.';
+
         case 'weak-password':
-          return 'Use a stronger password (at least 6 characters).';
+          return 'Use at least 8 characters '
+              'and one number.';
+
         case 'network-request-failed':
-          return 'No internet connection. Check it and try again.';
+          return 'Check your internet connection '
+              'and try again.';
+
         case 'too-many-requests':
-          return 'Too many attempts. Wait a minute and try again.';
+          return 'Too many attempts. '
+              'Please try again later.';
+
+        case 'user-disabled':
+          return 'This account has been disabled.';
+
+        case 'operation-not-allowed':
+          return 'This sign-in method is '
+              'currently unavailable.';
+
+        case 'account-exists-with-different-credential':
+          return 'This email uses another '
+              'sign-in method.';
+
+        case 'requires-recent-login':
+          return 'Please sign in again '
+              'to complete this action.';
+
         case 'web-context-canceled':
+        case 'popup-closed-by-user':
         case 'canceled':
+        case 'cancelled':
           return 'Sign-in was cancelled.';
+
+        default:
+          return 'Authentication failed. '
+              'Please try again.';
       }
-      return e.message ?? 'Sign-in failed (${e.code}).';
     }
-    return e.toString();
+
+    if (e is FirebaseException) {
+      switch (e.code) {
+        case 'permission-denied':
+          return 'You do not have permission '
+              'to complete this action.';
+
+        case 'unavailable':
+          return 'The service is temporarily '
+              'unavailable. Please try again.';
+
+        case 'deadline-exceeded':
+          return 'The request took too long. '
+              'Please try again.';
+
+        case 'not-found':
+          return 'The requested information '
+              'could not be found.';
+
+        default:
+          return 'Something went wrong. '
+              'Please try again.';
+      }
+    }
+
+    return 'Something went wrong. Please try again.';
   }
 }
