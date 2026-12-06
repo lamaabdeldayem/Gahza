@@ -11,6 +11,7 @@ import '../../core/widgets.dart';
 import '../../models/app_user.dart';
 import '../../providers/session_provider.dart';
 import '../../services/auth_service.dart';
+import '../../core/validators.dart';
 
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
@@ -24,7 +25,11 @@ class SplashScreen extends StatelessWidget {
           children: [
             _Logo(size: 84),
             SizedBox(height: 24),
-            SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 3)),
+            SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(strokeWidth: 3),
+            ),
           ],
         ),
       ),
@@ -43,13 +48,15 @@ class _Logo extends StatelessWidget {
       children: [
         Image.asset('assets/images/logo.png', width: size, height: size),
         const SizedBox(height: 10),
-        Text('Zaffa',
-            style: TextStyle(
-              fontSize: size * 0.42,
-              fontWeight: FontWeight.w900,
-              color: Theme.of(context).colorScheme.primary,
-              letterSpacing: 0.5,
-            )),
+        Text(
+          'Zaffa',
+          style: TextStyle(
+            fontSize: size * 0.42,
+            fontWeight: FontWeight.w900,
+            color: Theme.of(context).colorScheme.primary,
+            letterSpacing: 0.5,
+          ),
+        ),
       ],
     );
   }
@@ -77,26 +84,48 @@ class WelcomeScreen extends StatelessWidget {
                       const _Logo(size: 96),
                       const SizedBox(height: 16),
                       Text(
-                        context.tr('Book makeup artists and hairstylists for your occasion – at home or at the venue.',
-                            'احجزي ميكب أرتست وكوافيرة لمناسبتك – في البيت أو في القاعة.'),
+                        context.tr(
+                          'Book makeup artists and hairstylists for your occasion – at home or at the venue.',
+                          'احجزي ميكب أرتست وكوافيرة لمناسبتك – في البيت أو في القاعة.',
+                        ),
                         textAlign: TextAlign.center,
                         style: t.textTheme.titleMedium,
                       ),
                       const SizedBox(height: 28),
-                      const _Feature(Icons.groups_rounded, 'One booking for the whole group', 'حجز واحد لكل البنات'),
-                      const _Feature(Icons.auto_awesome, 'AI matches your dream look to the right artist', 'الذكاء الاصطناعي يلاقيلك الأرتست المناسبة'),
-                      const _Feature(Icons.qr_code_2_rounded, 'Live status, chat and QR check-in', 'متابعة مباشرة وشات وتسجيل وصول بـ QR'),
+                      const _Feature(
+                        Icons.groups_rounded,
+                        'One booking for the whole group',
+                        'حجز واحد لكل البنات',
+                      ),
+                      const _Feature(
+                        Icons.auto_awesome,
+                        'AI matches your dream look to the right artist',
+                        'الذكاء الاصطناعي يلاقيلك الأرتست المناسبة',
+                      ),
+                      const _Feature(
+                        Icons.qr_code_2_rounded,
+                        'Live status, chat and QR check-in',
+                        'متابعة مباشرة وشات وتسجيل وصول بـ QR',
+                      ),
                       const SizedBox(height: 32),
                       FilledButton(
                         onPressed: () => context.push('/sign-up'),
-                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                        child: Text(context.tr('Create an account', 'إنشاء حساب')),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        child: Text(
+                          context.tr('Create an account', 'إنشاء حساب'),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       OutlinedButton(
                         onPressed: () => context.push('/sign-in'),
-                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                        child: Text(context.tr('I already have an account', 'عندي حساب')),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        child: Text(
+                          context.tr('I already have an account', 'عندي حساب'),
+                        ),
                       ),
                     ],
                   ),
@@ -166,14 +195,28 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _forgot() async {
-    if (!_email.text.contains('@')) {
-      showSnack(context, context.trRead('Type your email first.', 'اكتبي إيميلك الأول.'));
+    if (_busy) return;
+
+    if (!Validators.isValidEmail(_email.text)) {
+      showSnack(
+        context,
+        context.trRead('Enter a valid email first.', 'اكتبي إيميل صحيح الأول.'),
+        error: true,
+      );
       return;
     }
+
     await _run(() async {
-      await AuthService.sendPasswordReset(_email.text);
+      await AuthService.sendPasswordReset(_email.text.trim());
+
       if (mounted) {
-        showSnack(context, context.trRead('Reset link sent to your email.', 'بعتنالك لينك على الإيميل.'));
+        showSnack(
+          context,
+          context.trRead(
+            'If an account exists, a reset link will be sent to your email.',
+            'لو عندك حساب، هيوصلك لينك لتغيير كلمة السر.',
+          ),
+        );
       }
     });
   }
@@ -206,7 +249,9 @@ class _SignInScreenState extends State<SignInScreen> {
                 labelText: context.tr('Password', 'كلمة السر'),
                 prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(
-                  icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                  icon: Icon(
+                    _obscure ? Icons.visibility : Icons.visibility_off,
+                  ),
                   onPressed: () => setState(() => _obscure = !_obscure),
                 ),
               ),
@@ -227,17 +272,30 @@ class _SignInScreenState extends State<SignInScreen> {
                   ? null
                   : () {
                       if (_form.currentState!.validate()) {
-                        _run(() => AuthService.signInWithEmail(_email.text, _password.text));
+                        _run(
+                          () => AuthService.signInWithEmail(
+                            _email.text,
+                            _password.text,
+                          ),
+                        );
                       }
                     },
-              child: _busy ? const _ButtonSpinner() : Text(context.tr('Sign in', 'دخول')),
+              child: _busy
+                  ? const _ButtonSpinner()
+                  : Text(context.tr('Sign in', 'دخول')),
             ),
             const _OrDivider(),
-            _GoogleButton(onPressed: _busy ? null : () => _run(AuthService.signInWithGoogle)),
+            _GoogleButton(
+              onPressed: _busy
+                  ? null
+                  : () => _run(AuthService.signInWithGoogle),
+            ),
             const SizedBox(height: 16),
             TextButton(
               onPressed: () => context.pushReplacement('/sign-up'),
-              child: Text(context.tr("New here? Create an account", 'جديدة؟ اعملي حساب')),
+              child: Text(
+                context.tr("New here? Create an account", 'جديدة؟ اعملي حساب'),
+              ),
             ),
           ],
         ),
@@ -258,6 +316,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
+  final _phone = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   UserRole _role = UserRole.client;
@@ -265,22 +324,42 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _password, _confirm]) {
+    for (final c in [_name, _email, _phone, _password, _confirm]) {
       c.dispose();
     }
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
+    if (_busy || !_form.currentState!.validate()) {
+      return;
+    }
+
+    final name = _name.text.trim();
+    final email = _email.text.trim();
+    final phone = _phone.text.trim();
+    final password = _password.text;
+    final role = _role;
+
     setState(() => _busy = true);
+
     try {
-      final user = await AuthService.signUpWithEmail(_email.text, _password.text, _name.text);
-      await AuthService.createProfile(user: user, role: _role, name: _name.text);
+      final user = await AuthService.signUpWithEmail(email, password, name);
+
+      await AuthService.createProfile(
+        user: user,
+        role: role,
+        name: name,
+        phone: phone,
+      );
     } catch (e) {
-      if (mounted) showSnack(context, AuthService.messageFor(e), error: true);
+      if (mounted) {
+        showSnack(context, AuthService.messageFor(e), error: true);
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -293,7 +372,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            RolePicker(value: _role, onChanged: (r) => setState(() => _role = r)),
+            RolePicker(
+              value: _role,
+              onChanged: (r) => setState(() => _role = r),
+            ),
             const SizedBox(height: 18),
             TextFormField(
               controller: _name,
@@ -320,16 +402,42 @@ class _SignUpScreenState extends State<SignUpScreen> {
             ),
             const SizedBox(height: 14),
             TextFormField(
+              controller: _phone,
+              enabled: !_busy,
+              keyboardType: TextInputType.phone,
+              autofillHints: const [AutofillHints.telephoneNumber],
+              maxLength: 11,
+              decoration: InputDecoration(
+                labelText: context.tr('Phone number', 'رقم الموبايل'),
+                hintText: '01XXXXXXXXX',
+                prefixIcon: const Icon(Icons.phone_outlined),
+                counterText: '',
+              ),
+              validator: (v) => Validators.isValidPhone(v)
+                  ? null
+                  : context.trRead(
+                      'Enter a valid Egyptian phone number',
+                      'اكتبي رقم موبايل مصري صحيح',
+                    ),
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
               controller: _password,
               obscureText: true,
               decoration: InputDecoration(
                 labelText: context.tr('Password', 'كلمة السر'),
                 prefixIcon: const Icon(Icons.lock_outline),
-                helperText: context.tr('At least 6 characters', '٦ حروف على الأقل'),
+                helperText: context.tr(
+                  'At least 8 characters and one number',
+                  '٨ حروف على الأقل ورقم واحده',
+                ),
               ),
-              validator: (v) => (v == null || v.length < 6)
-                  ? context.trRead('At least 6 characters', '٦ حروف على الأقل')
-                  : null,
+              validator: (v) => Validators.isValidPassword(v)
+                  ? null
+                  : context.trRead(
+                      'Use at least 8 characters and one number',
+                      'استخدمي ٨ حروف على الأقل ورقم واحد',
+                    ),
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -339,14 +447,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 labelText: context.tr('Confirm password', 'تأكيد كلمة السر'),
                 prefixIcon: const Icon(Icons.lock_outline),
               ),
-              validator: (v) => v != _password.text
-                  ? context.trRead("Passwords don't match", 'كلمتين السر مش زي بعض')
-                  : null,
+              validator: (v) => Validators.passwordsMatch(_password.text, v)
+                  ? null
+                  : context.trRead(
+                      "Passwords don't match",
+                      'كلمتين السر مش زي بعض',
+                    ),
             ),
             const SizedBox(height: 22),
             FilledButton(
               onPressed: _busy ? null : _submit,
-              child: _busy ? const _ButtonSpinner() : Text(context.tr('Sign up', 'تسجيل')),
+              child: _busy
+                  ? const _ButtonSpinner()
+                  : Text(context.tr('Sign up', 'تسجيل')),
             ),
             const _OrDivider(),
             _GoogleButton(
@@ -359,7 +472,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         await AuthService.signInWithGoogle();
                       } catch (e) {
                         if (context.mounted) {
-                          showSnack(context, AuthService.messageFor(e), error: true);
+                          showSnack(
+                            context,
+                            AuthService.messageFor(e),
+                            error: true,
+                          );
                         }
                       } finally {
                         if (mounted) setState(() => _busy = false);
@@ -369,7 +486,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
             const SizedBox(height: 16),
             TextButton(
               onPressed: () => context.pushReplacement('/sign-in'),
-              child: Text(context.tr('Already have an account? Sign in', 'عندك حساب؟ ادخلي')),
+              child: Text(
+                context.tr(
+                  'Already have an account? Sign in',
+                  'عندك حساب؟ ادخلي',
+                ),
+              ),
             ),
           ],
         ),
@@ -391,12 +513,14 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
   late final TextEditingController _name = TextEditingController(
     text: context.read<SessionProvider>().firebaseUser?.displayName ?? '',
   );
+  final _phone = TextEditingController();
   final _form = GlobalKey<FormState>();
   bool _busy = false;
 
   @override
   void dispose() {
     _name.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
@@ -413,7 +537,10 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
           children: [
             Text(context.tr('How will you use Zaffa?', 'هتستخدمي زفة إزاي؟')),
             const SizedBox(height: 12),
-            RolePicker(value: _role, onChanged: (r) => setState(() => _role = r)),
+            RolePicker(
+              value: _role,
+              onChanged: (r) => setState(() => _role = r),
+            ),
             const SizedBox(height: 18),
             TextFormField(
               controller: _name,
@@ -425,6 +552,28 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                   ? context.trRead('Enter your name', 'اكتبي اسمك')
                   : null,
             ),
+
+            // New phone number field
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _phone,
+              enabled: !_busy,
+              keyboardType: TextInputType.phone,
+              maxLength: 11,
+              decoration: InputDecoration(
+                labelText: context.tr('Phone number', 'رقم الموبايل'),
+                hintText: '01XXXXXXXXX',
+                prefixIcon: const Icon(Icons.phone_outlined),
+                counterText: '',
+              ),
+              validator: (v) => Validators.isValidPhone(v)
+                  ? null
+                  : context.trRead(
+                      'Enter a valid Egyptian phone number',
+                      'اكتبي رقم موبايل مصري صحيح',
+                    ),
+            ),
+
             const SizedBox(height: 22),
             FilledButton(
               onPressed: _busy
@@ -433,18 +582,32 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                       if (!_form.currentState!.validate()) return;
                       setState(() => _busy = true);
                       try {
-                        await session.completeProfile(role: _role, name: _name.text);
+                        await session.completeProfile(
+                          role: _role,
+                          name: _name.text.trim(),
+                          phone: _phone.text.trim(),
+                        );
                       } catch (e) {
-                        if (context.mounted) showSnack(context, e.toString(), error: true);
+                        if (context.mounted) {
+                          showSnack(
+                            context,
+                            AuthService.messageFor(e),
+                            error: true,
+                          );
+                        }
                       } finally {
                         if (mounted) setState(() => _busy = false);
                       }
                     },
-              child: _busy ? const _ButtonSpinner() : Text(context.tr('Continue', 'كمّلي')),
+              child: _busy
+                  ? const _ButtonSpinner()
+                  : Text(context.tr('Continue', 'كمّلي')),
             ),
             TextButton(
               onPressed: session.signOut,
-              child: Text(context.tr('Use another account', 'استخدمي حساب تاني')),
+              child: Text(
+                context.tr('Use another account', 'استخدمي حساب تاني'),
+              ),
             ),
           ],
         ),
@@ -473,7 +636,9 @@ class RolePicker extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
-              color: selected ? scheme.primary.withValues(alpha: 0.10) : scheme.surface,
+              color: selected
+                  ? scheme.primary.withValues(alpha: 0.10)
+                  : scheme.surface,
               border: Border.all(
                 color: selected ? scheme.primary : scheme.outlineVariant,
                 width: selected ? 2 : 1,
@@ -484,9 +649,18 @@ class RolePicker extends StatelessWidget {
               children: [
                 Icon(icon, color: selected ? scheme.primary : null),
                 const SizedBox(height: 8),
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 2),
-                Text(subtitle, style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor)),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).hintColor,
+                  ),
+                ),
               ],
             ),
           ),
@@ -496,24 +670,36 @@ class RolePicker extends StatelessWidget {
 
     return Row(
       children: [
-        card(UserRole.client, Icons.favorite_rounded, context.tr("I'm booking", 'عايزة أحجز'),
-            context.tr('For my occasion', 'لمناسبتي')),
+        card(
+          UserRole.client,
+          Icons.favorite_rounded,
+          context.tr("I'm booking", 'عايزة أحجز'),
+          context.tr('For my occasion', 'لمناسبتي'),
+        ),
         const SizedBox(width: 12),
-        card(UserRole.artist, Icons.brush_rounded, context.tr("I'm an artist", 'أنا أرتست'),
-            context.tr('Makeup / hair', 'ميكب / شعر')),
+        card(
+          UserRole.artist,
+          Icons.brush_rounded,
+          context.tr("I'm an artist", 'أنا أرتست'),
+          context.tr('Makeup / hair', 'ميكب / شعر'),
+        ),
       ],
     );
   }
 }
 
 // ---------------------------------------------------------------- shared bits
-FormFieldValidator<String> _validateEmail(BuildContext context) => (v) {
-      final ok = v != null && RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim());
-      return ok ? null : context.trRead('Enter a valid email', 'اكتبي إيميل صحيح');
-    };
+FormFieldValidator<String> _validateEmail(BuildContext context) =>
+    (v) => Validators.isValidEmail(v)
+    ? null
+    : context.trRead('Enter a valid email', 'اكتبي إيميل صحيح');
 
 class _AuthScaffold extends StatelessWidget {
-  const _AuthScaffold({required this.title, required this.child, this.showBack = true});
+  const _AuthScaffold({
+    required this.title,
+    required this.child,
+    this.showBack = true,
+  });
   final String title;
   final Widget child;
   final bool showBack;
@@ -531,11 +717,12 @@ class _AuthScaffold extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(title,
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w900)),
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                   const SizedBox(height: 20),
                   child,
                 ],
@@ -555,14 +742,19 @@ class _OrDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Row(children: [
-        const Expanded(child: Divider()),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(context.tr('or', 'أو'), style: TextStyle(color: Theme.of(context).hintColor)),
-        ),
-        const Expanded(child: Divider()),
-      ]),
+      child: Row(
+        children: [
+          const Expanded(child: Divider()),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              context.tr('or', 'أو'),
+              style: TextStyle(color: Theme.of(context).hintColor),
+            ),
+          ),
+          const Expanded(child: Divider()),
+        ],
+      ),
     );
   }
 }
@@ -575,7 +767,14 @@ class _GoogleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
       onPressed: onPressed,
-      icon: const Text('G', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF4285F4))),
+      icon: const Text(
+        'G',
+        style: TextStyle(
+          fontWeight: FontWeight.w900,
+          fontSize: 18,
+          color: Color(0xFF4285F4),
+        ),
+      ),
       label: Text(context.tr('Continue with Google', 'كمّلي بجوجل')),
     );
   }
@@ -586,8 +785,8 @@ class _ButtonSpinner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const SizedBox(
-        width: 22,
-        height: 22,
-        child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-      );
+    width: 22,
+    height: 22,
+    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+  );
 }
