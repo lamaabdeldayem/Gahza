@@ -37,34 +37,132 @@ GoRouter buildRouter(SessionProvider session) {
     initialLocation: '/splash',
     refreshListenable: session,
     debugLogDiagnostics: false,
+
     redirect: (context, state) {
       final loc = state.matchedLocation;
+
+      // Do not redirect before registration finishes.
+      if (session.isRegistering) {
+        return loc == '/sign-up' ? null : '/sign-up';
+      }
+
+      // Keep the role selection screen open
+      // until profile creation finishes.
+      if (session.isCompletingProfile) {
+        return loc == '/choose-role' ? null : '/choose-role';
+      }
+
       switch (session.status) {
         case SessionStatus.loading:
           return loc == '/splash' ? null : '/splash';
+
         case SessionStatus.signedOut:
           return _authRoutes.contains(loc) ? null : '/welcome';
+
         case SessionStatus.needsProfile:
           return loc == '/choose-role' ? null : '/choose-role';
+
+        case SessionStatus.error:
+          return loc == '/session-error' ? null : '/session-error';
+
         case SessionStatus.ready:
           final role = session.role!;
           final home = homeFor(role);
           if (loc == '/splash' ||
               loc == '/choose-role' ||
+              loc == '/session-error' ||
               _authRoutes.contains(loc)) {
             return home;
           }
-          // role guards
-          if (loc.startsWith('/client') && role != UserRole.client) return home;
+
+          // Client route guard.
+          if (loc.startsWith('/client') && role != UserRole.client) {
+            return home;
+          }
+
+          // Artist route guard.
           if (loc.startsWith('/artist/') && role != UserRole.artist) {
             return home;
           }
-          if (loc.startsWith('/admin') && role != UserRole.admin) return home;
+
+          // Admin route guard.
+          if (loc.startsWith('/admin') && role != UserRole.admin) {
+            return home;
+          }
           return null;
       }
     },
+
     routes: [
       GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
+
+      GoRoute(
+        path: '/session-error',
+        builder: (context, state) => Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.cloud_off_outlined, size: 72),
+
+                    const SizedBox(height: 24),
+
+                    Text(
+                      'Unable to load your account',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                      textAlign: TextAlign.center,
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    Text(
+                      session.errorMessage ??
+                          'Please check your connection '
+                              'and try again.',
+                      textAlign: TextAlign.center,
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    FilledButton.icon(
+                      onPressed: session.retrySession,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Try again'),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        try {
+                          await session.signOut();
+                        } catch (_) {
+                          if (!context.mounted) return;
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Unable to sign out. '
+                                'Please try again.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.logout),
+                      label: const Text('Sign out'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+
       GoRoute(path: '/welcome', builder: (_, _) => const WelcomeScreen()),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/sign-up', builder: (_, _) => const SignUpScreen()),

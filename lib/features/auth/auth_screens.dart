@@ -4,7 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
-
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -341,16 +341,17 @@ class _SignUpScreenState extends State<SignUpScreen> {
     final password = _password.text;
     final role = _role;
 
+    final session = context.read<SessionProvider>();
+
     setState(() => _busy = true);
 
     try {
-      final user = await AuthService.signUpWithEmail(email, password, name);
-
-      await AuthService.createProfile(
-        user: user,
-        role: role,
+      await session.registerWithEmail(
+        email: email,
+        password: password,
         name: name,
         phone: phone,
+        role: role,
       );
     } catch (e) {
       if (mounted) {
@@ -511,7 +512,7 @@ class ChooseRoleScreen extends StatefulWidget {
 class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
   UserRole _role = UserRole.client;
   late final TextEditingController _name = TextEditingController(
-    text: context.read<SessionProvider>().firebaseUser?.displayName ?? '',
+    text: context.read<User?>()?.displayName ?? '',
   );
   final _phone = TextEditingController();
   final _form = GlobalKey<FormState>();
