@@ -44,6 +44,7 @@ dependencies:
 
   # REST (OpenRouteService for travel time/fee)
   http: ^1.2.2
+  image: ^4.13.1
 
 dev_dependencies:
   flutter_test:

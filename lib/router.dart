@@ -374,7 +374,9 @@ GoRouter buildRouter(SessionProvider session) {
       GoRoute(path: '/part3-test', builder: (_, _) => const Part3Dashboard()),
       GoRoute(
         path: '/part3/review-summary',
-        builder: (_, _) => const ReviewSummaryScreen(),
+        builder: (_, state) => ReviewSummaryScreen(
+          artistId: state.uri.queryParameters['artistId'],
+        ),
       ),
       GoRoute(
         path: '/part3/gemini-test',
