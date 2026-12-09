@@ -18,9 +18,9 @@ class _GeminiTestScreenState extends State<GeminiTestScreen> {
         'Reply with the word connected.',
       );
       if (mounted) setState(() => _result = text);
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
-        setState(() => _result = '${AIService.fallbackMessage}\n$error');
+        setState(() => _result = AIService.fallbackMessage);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

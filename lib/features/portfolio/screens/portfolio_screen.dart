@@ -58,7 +58,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Photo privacy'),
         content: const Text(
-          '${AiPrivacy.photoAnalysisNotice}\n\n${AiPrivacy.noPersonalDataNotice}',
+          '${AiPrivacy.photoAnalysisNotice}\n\n${AiPrivacy.portfolioStorageNotice}\n\n${AiPrivacy.noPersonalDataNotice}',
         ),
         actions: [
           TextButton(
@@ -143,12 +143,12 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
         },
       );
       if (mounted) setState(() => _progress.remove(id));
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _progress.remove(id));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Upload failed. You can retry this photo. $error'),
+          content: const Text('Upload failed. You can retry this photo.'),
           action: SnackBarAction(
             label: 'Retry',
             onPressed: () => _uploadOne(file),

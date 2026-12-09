@@ -50,20 +50,28 @@ class _BookingBriefScreenState extends State<BookingBriefScreen> {
           if (artistDoc.exists) artist = ArtistProfile.fromDoc(artistDoc);
         }
       }
+      if (widget.bookingId != null && booking == null) {
+        throw StateError('Booking could not be found.');
+      }
+      if (widget.bookingId != null && artist == null) {
+        throw StateError('The assigned artist could not be found.');
+      }
+
       final prices =
-          (artist?.services ??
-                  ServiceTemplate.all
-                      .map(
-                        (template) => ArtistService(
-                          id: template.id,
-                          name: template.en,
-                          category: template.category,
-                          priceMin: 1000,
-                          priceMax: 2500,
-                          minutes: template.minutes,
-                        ),
-                      )
-                      .toList())
+          (widget.bookingId == null
+                  ? ServiceTemplate.all
+                        .map(
+                          (template) => ArtistService(
+                            id: template.id,
+                            name: template.en,
+                            category: template.category,
+                            priceMin: 1000,
+                            priceMax: 2500,
+                            minutes: template.minutes,
+                          ),
+                        )
+                        .toList()
+                  : artist?.services ?? const <ArtistService>[])
               .map(
                 (service) => ServicePrice(
                   id: service.id,
@@ -79,13 +87,30 @@ class _BookingBriefScreenState extends State<BookingBriefScreen> {
           .map((s) => s.trim())
           .where((s) => s.isNotEmpty)
           .toList();
+      final bookingServiceIds = booking?.people
+          .expand((person) => person.serviceIds)
+          .toSet()
+          .toList();
+      final artistServices = {
+        for (final service in artist?.services ?? const <ArtistService>[])
+          service.id: service.name,
+      };
+      final effectiveServices = bookingServiceIds == null
+          ? services
+          : bookingServiceIds.map((id) => artistServices[id] ?? id).toList();
+      final effectiveOccasion = booking == null
+          ? _occasion.text
+          : OccasionType.byId(booking.occasionType).en;
+      final effectiveNotes = booking == null || booking.notes.trim().isEmpty
+          ? _notes.text
+          : booking.notes;
       final result = await BookingBriefService(AIService()).generate(
-        occasion: _occasion.text,
+        occasion: effectiveOccasion,
         peopleCount: booking?.people.length ?? 1,
-        services: services,
+        services: effectiveServices,
         referenceTags: booking?.styleTags ?? const [],
         artistPrices: prices,
-        notes: _notes.text,
+        notes: effectiveNotes,
       );
       if (widget.bookingId != null) {
         await Db.bookings.doc(widget.bookingId).update({
@@ -95,10 +120,10 @@ class _BookingBriefScreenState extends State<BookingBriefScreen> {
         });
       }
       if (mounted) setState(() => _brief = result);
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         setState(
-          () => _error = 'Could not generate the brief. ${error.toString()}',
+          () => _error = 'Could not generate the brief. Please try again.',
         );
       }
     } finally {

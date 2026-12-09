@@ -2,9 +2,11 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/privacy/ai_privacy.dart';
 import '../../../models/artist.dart';
+import '../../../providers/session_provider.dart';
 import '../../../services/ai_service.dart';
 import '../../../services/db.dart';
 import '../../../services/face_detection_service.dart';
@@ -95,6 +97,7 @@ class _LookMatcherScreenState extends State<LookMatcherScreen> {
       final artists = await Db.artists.get();
       final profiles = artists.docs.map(ArtistProfile.fromDoc).toList();
       if (!mounted) return;
+      final user = context.read<SessionProvider>().user;
       setState(() {
         _image = bytes;
         _description = result?['description'] as String?;
@@ -102,7 +105,12 @@ class _LookMatcherScreenState extends State<LookMatcherScreen> {
             ? List<String>.from(result!['occasions'] as List)
             : [];
         _duration = result?['estimatedDurationMin'] as int?;
-        _matches = _matcher.rank(requestedTags: tags, artists: profiles);
+        _matches = _matcher.rank(
+          requestedTags: tags,
+          artists: profiles,
+          clientLat: user?.lat,
+          clientLng: user?.lng,
+        );
         _error = result == null ? AIService.fallbackMessage : null;
       });
     } catch (error) {

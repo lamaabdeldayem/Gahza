@@ -41,9 +41,11 @@ class _ReviewSummaryScreenState extends State<ReviewSummaryScreen> {
         ai: AIService(),
       ).refreshAfterReview(artistId: _artist.text.trim());
       if (mounted) setState(() => _summary = result);
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
-        setState(() => _error = 'Review summary refresh failed: $error');
+        setState(
+          () => _error = 'Review summary refresh failed. Please try again.',
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);

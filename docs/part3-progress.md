@@ -1,6 +1,6 @@
 # Part 3 integration progress
 
-Updated: 2026-12-06
+Updated: 2026-12-09
 
 This document describes the integration into the official Zaffa/Gahza project on
 `feature/part3-ai-portfolio`. It does not claim live Firebase, Gemini, App Check,
@@ -12,11 +12,11 @@ ML Kit, or Android verification.
 | P3-02 style taxonomy | Integrated | Official `StyleTags` vocabulary is used by prompts, validation, portfolio tags, and matching. Team should approve the final vocabulary. |
 | P3-03 portfolio upload | Integrated in UI/repository; runtime pending | Artist route supports multi-select, compression, per-file progress, retry action, Storage upload, Firestore live stream, and deletion. Shared Firebase rules have not been deployed or tested. |
 | P3-04 portfolio auto-tagging | Integrated; runtime pending | ML Kit check precedes Gemini analysis; AI tags and occasion are saved; artist `styleTags` is recomputed after upload, edit, and delete. |
-| P3-05 Look Matcher | Integrated with live artist query; runtime pending | Client route performs consent, face validation, AI analysis, artist ranking, match percentage, rating factor, and deterministic tag/rating/distance formula. Real artist data and AI require runtime testing. |
+| P3-05 Look Matcher | Integrated with live artist query; runtime pending | Client route performs consent, face validation, AI analysis, artist ranking, match percentage, rating factor, Haversine distance scoring, and neutral fallback for missing coordinates. The existing artist-detail route remains a team-owned placeholder. |
 | P3-06 smart booking brief | Integrated; team-flow pending | Generator calculates prices from artist service prices, writes structured `aiBrief`, and is available on `/booking/:id`. Existing booking request UI still needs the team’s final screen integration. |
-| P3-07 review summary | Integrated as explicit refresh adapter; team-flow pending | Reads recent reviews, stores `aiReviewSummary`, preserves fallback summaries, and is available through the temporary test route. Review creation must call it after a new review. |
+| P3-07 review summary | Firebase adapter complete; review-flow integration pending | Reads recent reviews, stores `aiReviewSummary`, preserves fallback summaries, and is available through the temporary test route. The repository has no completed review-submission screen; the review owner must call `FirebaseReviewSummaryService.refreshAfterReview(artistId: artistId)` after a successful review write. The existing Cloud Function currently updates ratings only. |
 | P3-08 photo quality | Integrated; Android runtime pending | Offline ML Kit face count runs before AI analysis in portfolio and Look Matcher flows. Device behavior is not verified. |
-| P3-09 privacy/prompts | Integrated; wording/team review pending | Notices, consent, redaction, centralized versioned prompts, approved tags, schema validation, and fallback behavior are present. |
+| P3-09 privacy/prompts | Integrated; wording/team review pending | Notices distinguish transient Look Matcher analysis from retained portfolio uploads. Consent, redaction, centralized versioned prompts, approved tags, schema validation, generic user-facing fallbacks, and Firebase rules are present. App Check, retention, and final wording require team approval. |
 | P3-10 bonus | Not evaluated | No accuracy result is claimed. The evaluation requires approximately 20 authorized photos and recorded exact-tag agreement. |
 
 ## Validation performed
@@ -27,3 +27,19 @@ ML Kit, or Android verification.
 - Billing was not enabled.
 - Firebase rules were not deployed.
 - Live Firebase, Gemini, App Check, Storage, and Android ML Kit tests remain pending.
+
+## Current integration notes
+
+- The real `/booking/:id` flow now derives occasion, services, notes, people
+  count, reference tags, and artist prices from Firestore instead of using
+  sample prices. The `/booking/test` dashboard route intentionally remains a
+  standalone sample-data harness.
+- No completed review-submission screen exists in this repository. The review
+  owner must call `FirebaseReviewSummaryService.refreshAfterReview` after a
+  successful review write; the existing rating Cloud Function does not call it.
+- Look Matcher distance uses Haversine scoring when existing client and artist
+  coordinates are available, and remains neutral otherwise. The artist detail
+  route remains a `ComingSoon` placeholder.
+- The review owner must provide the successful-review callback and real
+  `artistId`; the booking owner must provide the booking detail/request screen
+  hook and final navigation.
