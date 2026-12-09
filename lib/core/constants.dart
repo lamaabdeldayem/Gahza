@@ -39,15 +39,45 @@ class ServiceTemplate {
   String label(bool arabic) => arabic ? ar : en;
 
   static const all = [
-    ServiceTemplate('bridal_makeup', ServiceCategory.makeup, 'Bridal makeup', 'ميكب عروسة', 120),
-    ServiceTemplate('soiree_makeup', ServiceCategory.makeup, 'Soirée makeup', 'ميكب سواريه', 60),
-    ServiceTemplate('soft_makeup', ServiceCategory.makeup, 'Soft / natural makeup', 'ميكب ناعم', 45),
+    ServiceTemplate(
+      'bridal_makeup',
+      ServiceCategory.makeup,
+      'Bridal makeup',
+      'ميكب عروسة',
+      120,
+    ),
+    ServiceTemplate(
+      'soiree_makeup',
+      ServiceCategory.makeup,
+      'Soirée makeup',
+      'ميكب سواريه',
+      60,
+    ),
+    ServiceTemplate(
+      'soft_makeup',
+      ServiceCategory.makeup,
+      'Soft / natural makeup',
+      'ميكب ناعم',
+      45,
+    ),
     ServiceTemplate('lashes', ServiceCategory.makeup, 'Lashes', 'رموش', 15),
-    ServiceTemplate('bridal_hair', ServiceCategory.hair, 'Bridal hairstyle', 'تسريحة عروسة', 90),
+    ServiceTemplate(
+      'bridal_hair',
+      ServiceCategory.hair,
+      'Bridal hairstyle',
+      'تسريحة عروسة',
+      90,
+    ),
     ServiceTemplate('updo', ServiceCategory.hair, 'Updo / bun', 'كعكة', 45),
     ServiceTemplate('waves', ServiceCategory.hair, 'Waves / curls', 'ويفي', 40),
     ServiceTemplate('blowout', ServiceCategory.hair, 'Blow-dry', 'سشوار', 30),
-    ServiceTemplate('hijab_styling', ServiceCategory.hair, 'Hijab styling', 'لفة طرحة', 20),
+    ServiceTemplate(
+      'hijab_styling',
+      ServiceCategory.hair,
+      'Hijab styling',
+      'لفة طرحة',
+      20,
+    ),
   ];
 
   static ServiceTemplate? byId(String id) {
@@ -83,26 +113,86 @@ class PersonRole {
 /// so client looks and artist portfolios can be compared (look matcher).
 class StyleTags {
   static const makeup = [
-    'soft glam', 'full glam', 'natural', 'smokey eye', 'cut crease',
-    'winged liner', 'graphic liner', 'glitter', 'bold lip', 'nude lip',
-    'red lip', 'glowy skin', 'matte skin', 'bronzed', 'pink tones',
-    'arabic makeup', 'korean makeup', 'lashes heavy',
+    'soft glam',
+    'full glam',
+    'natural',
+    'smokey eye',
+    'cut crease',
+    'winged liner',
+    'graphic liner',
+    'glitter',
+    'bold lip',
+    'nude lip',
+    'red lip',
+    'glowy skin',
+    'matte skin',
+    'bronzed',
+    'pink tones',
+    'arabic makeup',
+    'korean makeup',
+    'lashes heavy',
   ];
   static const hair = [
-    'low bun', 'high bun', 'messy bun', 'braided', 'half up',
-    'hollywood waves', 'beach waves', 'straight sleek', 'curly',
-    'veil styling', 'hijab styling', 'hair accessories',
+    'low bun',
+    'high bun',
+    'messy bun',
+    'braided',
+    'half up',
+    'hollywood waves',
+    'beach waves',
+    'straight sleek',
+    'curly',
+    'veil styling',
+    'hijab styling',
+    'hair accessories',
   ];
   static const all = [...makeup, ...hair];
+
+  /// Normalizes current and legacy tag spellings to the canonical vocabulary.
+  ///
+  /// The official app stores the human-readable, space-separated tags. The
+  /// underscore form was used by the independent Part 3 prototype, so it is
+  /// accepted on input to keep existing prototype data usable but is never
+  /// returned or persisted as a canonical tag.
+  static List<String> validateTags(List<String> tags) => tags
+      .map((tag) => tag.trim().toLowerCase().replaceAll('_', ' '))
+      .where((tag) => all.contains(tag))
+      .toSet()
+      .toList();
+
+  static String get promptTags => all.join(', ');
+
+  static String displayName(String tag) => tag
+      .trim()
+      .split(RegExp(r'[_\s]+'))
+      .map(
+        (part) => part.isEmpty
+            ? part
+            : '${part[0].toUpperCase()}${part.substring(1)}',
+      )
+      .join(' ');
 }
 
 /// Areas served (Cairo, Giza, Alexandria).
 class Areas {
   static const all = [
-    'Maadi', 'Nasr City', 'Heliopolis', 'New Cairo', 'Fifth Settlement',
-    'Zamalek', 'Downtown', 'Mohandessin', 'Dokki', 'Sheikh Zayed',
-    '6th of October', 'Shorouk', 'Rehab', 'Madinaty', 'Haram',
-    'Alexandria', 'North Coast',
+    'Maadi',
+    'Nasr City',
+    'Heliopolis',
+    'New Cairo',
+    'Fifth Settlement',
+    'Zamalek',
+    'Downtown',
+    'Mohandessin',
+    'Dokki',
+    'Sheikh Zayed',
+    '6th of October',
+    'Shorouk',
+    'Rehab',
+    'Madinaty',
+    'Haram',
+    'Alexandria',
+    'North Coast',
   ];
 }
 

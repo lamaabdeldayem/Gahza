@@ -73,7 +73,7 @@ service cloud.firestore {
           || (from('on_the_way') && to('arrived'))
           || (from('arrived') && to('completed'))
           || (request.resource.data.status == resource.data.status
-              && changed().hasOnly(['brief', 'updatedAt']))
+              && changed().hasOnly(['brief', 'aiBrief', 'updatedAt']))
         ))
         ||
         (isClientOf(resource.data) && (
@@ -81,7 +81,7 @@ service cloud.firestore {
           || ((from('requested') || from('offered') || from('countered') || from('confirmed'))
               && to('cancelled'))
           || (request.resource.data.status == resource.data.status
-              && changed().hasOnly(['reviewed', 'brief', 'updatedAt']))
+              && changed().hasOnly(['reviewed', 'brief', 'aiBrief', 'updatedAt']))
         ))
       );
       allow delete: if false;

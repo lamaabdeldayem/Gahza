@@ -8,18 +8,27 @@
 //  * parameter routes: /booking/:id, /booking/:id/chat, /artists/:id ...
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import 'features/auth/auth_screens.dart';
 import 'features/common/profile_screen.dart';
 import 'features/common/shell.dart';
+import 'features/portfolio/data/portfolio_repository.dart';
+import 'features/portfolio/providers/portfolio_providers.dart';
+import 'features/portfolio/screens/portfolio_screen.dart';
+import 'features/look_matcher/screens/look_matcher_screen.dart';
+import 'features/booking/screens/booking_brief_screen.dart';
+import 'features/reviews/services/review_summary_screen.dart';
 import 'models/app_user.dart';
 import 'providers/session_provider.dart';
+import 'screens/gemini_test_screen.dart';
+import 'screens/part3_dashboard.dart';
 
 String homeFor(UserRole role) => switch (role) {
-      UserRole.client => '/client/discover',
-      UserRole.artist => '/artist/requests',
-      UserRole.admin => '/admin/artists',
-    };
+  UserRole.client => '/client/discover',
+  UserRole.artist => '/artist/requests',
+  UserRole.admin => '/admin/artists',
+};
 
 const _authRoutes = {'/welcome', '/sign-in', '/sign-up'};
 
@@ -40,12 +49,16 @@ GoRouter buildRouter(SessionProvider session) {
         case SessionStatus.ready:
           final role = session.role!;
           final home = homeFor(role);
-          if (loc == '/splash' || loc == '/choose-role' || _authRoutes.contains(loc)) {
+          if (loc == '/splash' ||
+              loc == '/choose-role' ||
+              _authRoutes.contains(loc)) {
             return home;
           }
           // role guards
           if (loc.startsWith('/client') && role != UserRole.client) return home;
-          if (loc.startsWith('/artist/') && role != UserRole.artist) return home;
+          if (loc.startsWith('/artist/') && role != UserRole.artist) {
+            return home;
+          }
           if (loc.startsWith('/admin') && role != UserRole.admin) return home;
           return null;
       }
@@ -55,115 +68,219 @@ GoRouter buildRouter(SessionProvider session) {
       GoRoute(path: '/welcome', builder: (_, _) => const WelcomeScreen()),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/sign-up', builder: (_, _) => const SignUpScreen()),
-      GoRoute(path: '/choose-role', builder: (_, _) => const ChooseRoleScreen()),
-      GoRoute(path: '/profile/edit', builder: (_, _) => const EditProfileScreen()),
+      GoRoute(
+        path: '/choose-role',
+        builder: (_, _) => const ChooseRoleScreen(),
+      ),
+      GoRoute(
+        path: '/profile/edit',
+        builder: (_, _) => const EditProfileScreen(),
+      ),
 
       // ------------------------------------------------------------ client
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => RoleShell(shell: shell, items: const [
-          NavItem(Icons.search_outlined, Icons.search, 'Discover'),
-          NavItem(Icons.event_note_outlined, Icons.event_note, 'Bookings'),
-          NavItem(Icons.favorite_outline, Icons.favorite, 'Favorites'),
-          NavItem(Icons.person_outline, Icons.person, 'Profile'),
-        ]),
+        builder: (context, state, shell) => RoleShell(
+          shell: shell,
+          items: const [
+            NavItem(Icons.search_outlined, Icons.search, 'Discover'),
+            NavItem(Icons.event_note_outlined, Icons.event_note, 'Bookings'),
+            NavItem(Icons.favorite_outline, Icons.favorite, 'Favorites'),
+            NavItem(Icons.person_outline, Icons.person, 'Profile'),
+          ],
+        ),
         branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/client/discover',
-              builder: (_, _) => const ComingSoon(title: 'Discover artists', icon: Icons.search),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/client/bookings',
-              builder: (_, _) => const ComingSoon(title: 'My bookings', icon: Icons.event_note),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/client/favorites',
-              builder: (_, _) => const ComingSoon(title: 'Favorites', icon: Icons.favorite),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/client/profile', builder: (_, _) => const ProfileScreen()),
-          ]),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/client/discover',
+                builder: (_, _) => const ComingSoon(
+                  title: 'Discover artists',
+                  icon: Icons.search,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/client/bookings',
+                builder: (_, _) => const ComingSoon(
+                  title: 'My bookings',
+                  icon: Icons.event_note,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/client/favorites',
+                builder: (_, _) =>
+                    const ComingSoon(title: 'Favorites', icon: Icons.favorite),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/client/profile',
+                builder: (_, _) => const ProfileScreen(),
+              ),
+            ],
+          ),
         ],
       ),
 
       // ------------------------------------------------------------ artist
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => RoleShell(shell: shell, items: const [
-          NavItem(Icons.inbox_outlined, Icons.inbox, 'Requests'),
-          NavItem(Icons.calendar_month_outlined, Icons.calendar_month, 'Calendar'),
-          NavItem(Icons.photo_library_outlined, Icons.photo_library, 'Portfolio'),
-          NavItem(Icons.person_outline, Icons.person, 'Profile'),
-        ]),
+        builder: (context, state, shell) => RoleShell(
+          shell: shell,
+          items: const [
+            NavItem(Icons.inbox_outlined, Icons.inbox, 'Requests'),
+            NavItem(
+              Icons.calendar_month_outlined,
+              Icons.calendar_month,
+              'Calendar',
+            ),
+            NavItem(
+              Icons.photo_library_outlined,
+              Icons.photo_library,
+              'Portfolio',
+            ),
+            NavItem(Icons.person_outline, Icons.person, 'Profile'),
+          ],
+        ),
         branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/artist/requests',
-              builder: (_, _) => const ComingSoon(title: 'Requests', icon: Icons.inbox),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/artist/calendar',
-              builder: (_, _) => const ComingSoon(title: 'Calendar', icon: Icons.calendar_month),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/artist/portfolio',
-              builder: (_, _) => const ComingSoon(title: 'Portfolio', icon: Icons.photo_library),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/artist/profile', builder: (_, _) => const ProfileScreen()),
-          ]),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/artist/requests',
+                builder: (_, _) =>
+                    const ComingSoon(title: 'Requests', icon: Icons.inbox),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/artist/calendar',
+                builder: (_, _) => const ComingSoon(
+                  title: 'Calendar',
+                  icon: Icons.calendar_month,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/artist/portfolio',
+                builder: (context, _) {
+                  final uid = context.read<SessionProvider>().uid;
+                  if (uid == null) {
+                    return const ComingSoon(
+                      title: 'Portfolio',
+                      icon: Icons.photo_library,
+                    );
+                  }
+                  final repository = PortfolioRepository(artistId: uid);
+                  return portfolioStreamProvider(
+                    repository: repository,
+                    child: PortfolioScreen(repository: repository),
+                  );
+                },
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/artist/profile',
+                builder: (_, _) => const ProfileScreen(),
+              ),
+            ],
+          ),
         ],
       ),
 
       // ------------------------------------------------------------- admin
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => RoleShell(shell: shell, items: const [
-          NavItem(Icons.verified_outlined, Icons.verified, 'Artists'),
-          NavItem(Icons.flag_outlined, Icons.flag, 'Reports'),
-          NavItem(Icons.person_outline, Icons.person, 'Profile'),
-        ]),
+        builder: (context, state, shell) => RoleShell(
+          shell: shell,
+          items: const [
+            NavItem(Icons.verified_outlined, Icons.verified, 'Artists'),
+            NavItem(Icons.flag_outlined, Icons.flag, 'Reports'),
+            NavItem(Icons.person_outline, Icons.person, 'Profile'),
+          ],
+        ),
         branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/admin/artists',
-              builder: (_, _) => const ComingSoon(title: 'Verify artists', icon: Icons.verified),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/admin/reviews',
-              builder: (_, _) => const ComingSoon(title: 'Reported reviews', icon: Icons.flag),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/profile', builder: (_, _) => const ProfileScreen()),
-          ]),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/artists',
+                builder: (_, _) => const ComingSoon(
+                  title: 'Verify artists',
+                  icon: Icons.verified,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/reviews',
+                builder: (_, _) => const ComingSoon(
+                  title: 'Reported reviews',
+                  icon: Icons.flag,
+                ),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/admin/profile',
+                builder: (_, _) => const ProfileScreen(),
+              ),
+            ],
+          ),
         ],
       ),
 
       // ------------------------------------------------- shared, with params
       GoRoute(
         path: '/artists/:id',
-        builder: (_, s) => ComingSoon(title: 'Artist ${s.pathParameters['id']}'),
+        builder: (_, s) =>
+            ComingSoon(title: 'Artist ${s.pathParameters['id']}'),
+      ),
+      GoRoute(
+        path: '/client/look-matcher',
+        builder: (_, _) => const LookMatcherScreen(),
+      ),
+      GoRoute(
+        path: '/booking/test',
+        builder: (_, _) => const BookingBriefScreen(),
       ),
       GoRoute(
         path: '/booking/:id',
-        builder: (_, s) => ComingSoon(title: 'Booking ${s.pathParameters['id']}'),
+        builder: (_, s) =>
+            BookingBriefScreen(bookingId: s.pathParameters['id']),
         routes: [
           GoRoute(
             path: 'chat',
-            builder: (_, s) => ComingSoon(title: 'Chat ${s.pathParameters['id']}'),
+            builder: (_, s) =>
+                ComingSoon(title: 'Chat ${s.pathParameters['id']}'),
           ),
         ],
+      ),
+      GoRoute(path: '/part3-test', builder: (_, _) => const Part3Dashboard()),
+      GoRoute(
+        path: '/part3/review-summary',
+        builder: (_, _) => const ReviewSummaryScreen(),
+      ),
+      GoRoute(
+        path: '/part3/gemini-test',
+        builder: (_, _) => const GeminiTestScreen(),
       ),
     ],
     errorBuilder: (context, state) => Scaffold(

@@ -46,11 +46,22 @@ class ProfileScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(user.name,
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                        Text(user.email, style: TextStyle(color: Theme.of(context).hintColor)),
+                        Text(
+                          user.name,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          user.email,
+                          style: TextStyle(color: Theme.of(context).hintColor),
+                        ),
                         const SizedBox(height: 6),
-                        Chip(label: Text(roleLabel), visualDensity: VisualDensity.compact),
+                        Chip(
+                          label: Text(roleLabel),
+                          visualDensity: VisualDensity.compact,
+                        ),
                       ],
                     ),
                   ),
@@ -73,9 +84,18 @@ class ProfileScreen extends StatelessWidget {
                   trailing: SegmentedButton<ThemeMode>(
                     showSelectedIcon: false,
                     segments: const [
-                      ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode)),
-                      ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.brightness_auto)),
-                      ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode)),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        icon: Icon(Icons.light_mode),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        icon: Icon(Icons.brightness_auto),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.dark,
+                        icon: Icon(Icons.dark_mode),
+                      ),
                     ],
                     selected: {settings.themeMode},
                     onSelectionChanged: (s) => settings.setThemeMode(s.first),
@@ -97,6 +117,11 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          OutlinedButton.icon(
+            onPressed: () => context.push('/part3-test'),
+            icon: const Icon(Icons.auto_awesome),
+            label: const Text('Part 3 feature testing'),
           ),
           const SizedBox(height: 24),
           OutlinedButton.icon(
@@ -139,7 +164,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (file == null) return;
     setState(() => _uploading = true);
     try {
-      final url = await StorageService.upload(file, 'users/${_user.uid}/avatar');
+      final url = await StorageService.upload(
+        file,
+        'users/${_user.uid}/avatar',
+      );
       setState(() => _photoUrl = url);
     } catch (e) {
       if (mounted) showSnack(context, e.toString(), error: true);
@@ -153,11 +181,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _saving = true);
     try {
       await context.read<SessionProvider>().updateProfile(
-            name: _name.text.trim(),
-            phone: _phone.text.trim(),
-            city: _city,
-            photoUrl: _photoUrl,
-          );
+        name: _name.text.trim(),
+        phone: _phone.text.trim(),
+        city: _city,
+        photoUrl: _photoUrl,
+      );
       if (mounted) context.pop();
     } catch (e) {
       if (mounted) showSnack(context, e.toString(), error: true);
@@ -180,20 +208,32 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 children: [
                   Avatar(url: _photoUrl, name: _name.text, radius: 52),
                   if (_uploading)
-                    const Positioned.fill(child: Center(child: CircularProgressIndicator())),
+                    const Positioned.fill(
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
                   PositionedDirectional(
                     end: 0,
                     bottom: 0,
                     child: PopupMenuButton<ImageSource>(
                       onSelected: _changePhoto,
                       itemBuilder: (_) => [
-                        PopupMenuItem(value: ImageSource.camera, child: Text(context.tr('Camera', 'الكاميرا'))),
-                        PopupMenuItem(value: ImageSource.gallery, child: Text(context.tr('Gallery', 'المعرض'))),
+                        PopupMenuItem(
+                          value: ImageSource.camera,
+                          child: Text(context.tr('Camera', 'الكاميرا')),
+                        ),
+                        PopupMenuItem(
+                          value: ImageSource.gallery,
+                          child: Text(context.tr('Gallery', 'المعرض')),
+                        ),
                       ],
                       child: CircleAvatar(
                         radius: 18,
                         backgroundColor: Theme.of(context).colorScheme.primary,
-                        child: const Icon(Icons.camera_alt, size: 18, color: Colors.white),
+                        child: const Icon(
+                          Icons.camera_alt,
+                          size: 18,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
@@ -203,7 +243,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             const SizedBox(height: 24),
             TextFormField(
               controller: _name,
-              decoration: InputDecoration(labelText: context.tr('Name', 'الاسم')),
+              decoration: InputDecoration(
+                labelText: context.tr('Name', 'الاسم'),
+              ),
               validator: (v) => (v == null || v.trim().length < 2)
                   ? context.trRead('Enter your name', 'اكتبي اسمك')
                   : null,
@@ -212,19 +254,30 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             TextFormField(
               controller: _phone,
               keyboardType: TextInputType.phone,
-              decoration: InputDecoration(labelText: context.tr('Phone', 'الموبايل'), hintText: '01xxxxxxxxx'),
+              decoration: InputDecoration(
+                labelText: context.tr('Phone', 'الموبايل'),
+                hintText: '01xxxxxxxxx',
+              ),
               validator: (v) {
                 if (v == null || v.trim().isEmpty) return null;
                 return RegExp(r'^01[0125][0-9]{8}$').hasMatch(v.trim())
                     ? null
-                    : context.trRead('Egyptian mobile: 01xxxxxxxxx', 'رقم مصري: 01xxxxxxxxx');
+                    : context.trRead(
+                        'Egyptian mobile: 01xxxxxxxxx',
+                        'رقم مصري: 01xxxxxxxxx',
+                      );
               },
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               initialValue: _city,
-              decoration: InputDecoration(labelText: context.tr('Area', 'المنطقة')),
-              items: [for (final a in Areas.all) DropdownMenuItem(value: a, child: Text(a))],
+              decoration: InputDecoration(
+                labelText: context.tr('Area', 'المنطقة'),
+              ),
+              items: [
+                for (final a in Areas.all)
+                  DropdownMenuItem(value: a, child: Text(a)),
+              ],
               onChanged: (v) => setState(() => _city = v),
             ),
             const SizedBox(height: 24),

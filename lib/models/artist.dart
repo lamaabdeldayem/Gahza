@@ -22,25 +22,25 @@ class ArtistService {
   final int minutes;
 
   factory ArtistService.fromMap(Map<String, dynamic> m) => ArtistService(
-        id: (m['id'] ?? '') as String,
-        name: (m['name'] ?? '') as String,
-        category: ServiceCategory.values.firstWhere(
-          (c) => c.name == m['category'],
-          orElse: () => ServiceCategory.makeup,
-        ),
-        priceMin: (m['priceMin'] as num? ?? 0).toDouble(),
-        priceMax: (m['priceMax'] as num? ?? 0).toDouble(),
-        minutes: (m['minutes'] as num? ?? 60).toInt(),
-      );
+    id: (m['id'] ?? '') as String,
+    name: (m['name'] ?? '') as String,
+    category: ServiceCategory.values.firstWhere(
+      (c) => c.name == m['category'],
+      orElse: () => ServiceCategory.makeup,
+    ),
+    priceMin: (m['priceMin'] as num? ?? 0).toDouble(),
+    priceMax: (m['priceMax'] as num? ?? 0).toDouble(),
+    minutes: (m['minutes'] as num? ?? 60).toInt(),
+  );
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'name': name,
-        'category': category.name,
-        'priceMin': priceMin,
-        'priceMax': priceMax,
-        'minutes': minutes,
-      };
+    'id': id,
+    'name': name,
+    'category': category.name,
+    'priceMin': priceMin,
+    'priceMax': priceMax,
+    'minutes': minutes,
+  };
 }
 
 /// artists/{uid} – the public profile clients browse.
@@ -107,9 +107,13 @@ class ArtistProfile {
       areas: List<String>.from(d['areas'] ?? const []),
       occasions: List<String>.from(d['occasions'] ?? const []),
       services: ((d['services'] ?? const []) as List)
-          .map((e) => ArtistService.fromMap(Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) => ArtistService.fromMap(Map<String, dynamic>.from(e as Map)),
+          )
           .toList(),
-      styleTags: List<String>.from(d['styleTags'] ?? const []),
+      styleTags: StyleTags.validateTags(
+        List<String>.from(d['styleTags'] ?? const []),
+      ),
       travelFee: (d['travelFee'] as num? ?? 0).toDouble(),
       lat: geo is GeoPoint ? geo.latitude : null,
       lng: geo is GeoPoint ? geo.longitude : null,
@@ -118,24 +122,24 @@ class ArtistProfile {
       verified: (d['verified'] ?? false) as bool,
       blockedDates: List<String>.from(d['blockedDates'] ?? const []),
       instagram: d['instagram'] as String?,
-      reviewSummary: d['reviewSummary'] as String?,
+      reviewSummary: (d['aiReviewSummary'] ?? d['reviewSummary']) as String?,
     );
   }
 
   /// Fields the artist may edit (never rating / verified).
   Map<String, dynamic> toEditableMap() => {
-        'displayName': displayName,
-        'bio': bio,
-        'photoUrl': photoUrl,
-        'areas': areas,
-        'occasions': occasions,
-        'services': services.map((s) => s.toMap()).toList(),
-        'styleTags': styleTags,
-        'travelFee': travelFee,
-        'location': lat == null || lng == null ? null : GeoPoint(lat!, lng!),
-        'blockedDates': blockedDates,
-        'instagram': instagram,
-      };
+    'displayName': displayName,
+    'bio': bio,
+    'photoUrl': photoUrl,
+    'areas': areas,
+    'occasions': occasions,
+    'services': services.map((s) => s.toMap()).toList(),
+    'styleTags': StyleTags.validateTags(styleTags),
+    'travelFee': travelFee,
+    'location': lat == null || lng == null ? null : GeoPoint(lat!, lng!),
+    'blockedDates': blockedDates,
+    'instagram': instagram,
+  };
 
   ArtistProfile copyWith({
     String? displayName,
@@ -150,26 +154,25 @@ class ArtistProfile {
     double? lng,
     List<String>? blockedDates,
     String? instagram,
-  }) =>
-      ArtistProfile(
-        uid: uid,
-        displayName: displayName ?? this.displayName,
-        bio: bio ?? this.bio,
-        photoUrl: photoUrl ?? this.photoUrl,
-        areas: areas ?? this.areas,
-        occasions: occasions ?? this.occasions,
-        services: services ?? this.services,
-        styleTags: styleTags ?? this.styleTags,
-        travelFee: travelFee ?? this.travelFee,
-        lat: lat ?? this.lat,
-        lng: lng ?? this.lng,
-        rating: rating,
-        reviewCount: reviewCount,
-        verified: verified,
-        blockedDates: blockedDates ?? this.blockedDates,
-        instagram: instagram ?? this.instagram,
-        reviewSummary: reviewSummary,
-      );
+  }) => ArtistProfile(
+    uid: uid,
+    displayName: displayName ?? this.displayName,
+    bio: bio ?? this.bio,
+    photoUrl: photoUrl ?? this.photoUrl,
+    areas: areas ?? this.areas,
+    occasions: occasions ?? this.occasions,
+    services: services ?? this.services,
+    styleTags: styleTags ?? this.styleTags,
+    travelFee: travelFee ?? this.travelFee,
+    lat: lat ?? this.lat,
+    lng: lng ?? this.lng,
+    rating: rating,
+    reviewCount: reviewCount,
+    verified: verified,
+    blockedDates: blockedDates ?? this.blockedDates,
+    instagram: instagram ?? this.instagram,
+    reviewSummary: reviewSummary,
+  );
 }
 
 /// artists/{uid}/portfolio/{id}
@@ -178,6 +181,8 @@ class PortfolioItem {
     required this.id,
     required this.url,
     this.tags = const [],
+    this.storagePath,
+    this.occasion,
     this.caption,
     this.createdAt,
   });
@@ -185,6 +190,8 @@ class PortfolioItem {
   final String id;
   final String url;
   final List<String> tags;
+  final String? storagePath;
+  final String? occasion;
   final String? caption;
   final DateTime? createdAt;
 
@@ -192,10 +199,27 @@ class PortfolioItem {
     final d = doc.data() ?? const {};
     return PortfolioItem(
       id: doc.id,
-      url: (d['url'] ?? '') as String,
-      tags: List<String>.from(d['tags'] ?? const []),
+      url: (d['url'] ?? d['imageUrl'] ?? '') as String,
+      tags: StyleTags.validateTags(
+        List<String>.from(d['tags'] ?? d['aiTags'] ?? const []),
+      ),
+      storagePath: d['storagePath'] as String?,
+      occasion: d['occasion'] as String?,
       caption: d['caption'] as String?,
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
     );
   }
+
+  Map<String, dynamic> toMap() => {
+    'url': url,
+    'imageUrl': url,
+    'storagePath': storagePath,
+    'tags': StyleTags.validateTags(tags),
+    'aiTags': StyleTags.validateTags(tags),
+    'occasion': occasion,
+    'caption': caption,
+    'createdAt': createdAt == null
+        ? FieldValue.serverTimestamp()
+        : Timestamp.fromDate(createdAt!),
+  };
 }

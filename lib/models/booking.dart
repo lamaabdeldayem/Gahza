@@ -1,6 +1,8 @@
 // lib/models/booking.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../core/constants.dart';
+
 /// Workflow (requirement J):
 /// requested -> offered (artist) <-> countered (client) -> confirmed (deposit)
 /// -> on_the_way -> arrived (QR scan) -> completed -> review
@@ -18,8 +20,10 @@ enum BookingStatus {
   const BookingStatus(this.value);
   final String value;
 
-  static BookingStatus parse(String? v) => BookingStatus.values
-      .firstWhere((s) => s.value == v, orElse: () => BookingStatus.requested);
+  static BookingStatus parse(String? v) => BookingStatus.values.firstWhere(
+    (s) => s.value == v,
+    orElse: () => BookingStatus.requested,
+  );
 
   bool get isClosed =>
       this == completed || this == declined || this == cancelled;
@@ -28,12 +32,12 @@ enum BookingStatus {
 
   /// Position on the progress tracker (confirmed → completed).
   int get step => switch (this) {
-        confirmed => 0,
-        onTheWay => 1,
-        arrived => 2,
-        completed => 3,
-        _ => -1,
-      };
+    confirmed => 0,
+    onTheWay => 1,
+    arrived => 2,
+    completed => 3,
+    _ => -1,
+  };
 }
 
 class GeoAddress {
@@ -45,10 +49,10 @@ class GeoAddress {
   bool get hasCoords => lat != null && lng != null;
 
   factory GeoAddress.fromMap(Map<String, dynamic>? m) => GeoAddress(
-        address: (m?['address'] ?? '') as String,
-        lat: (m?['lat'] as num?)?.toDouble(),
-        lng: (m?['lng'] as num?)?.toDouble(),
-      );
+    address: (m?['address'] ?? '') as String,
+    lat: (m?['lat'] as num?)?.toDouble(),
+    lng: (m?['lng'] as num?)?.toDouble(),
+  );
 
   Map<String, dynamic> toMap() => {'address': address, 'lat': lat, 'lng': lng};
 }
@@ -70,41 +74,58 @@ class OccasionPerson {
   final String time;
 
   factory OccasionPerson.fromMap(Map<String, dynamic> m) => OccasionPerson(
-        name: (m['name'] ?? '') as String,
-        roleId: (m['role'] ?? 'guest') as String,
-        serviceIds: List<String>.from(m['services'] ?? const []),
-        time: (m['time'] ?? '') as String,
-      );
+    name: (m['name'] ?? '') as String,
+    roleId: (m['role'] ?? 'guest') as String,
+    serviceIds: List<String>.from(m['services'] ?? const []),
+    time: (m['time'] ?? '') as String,
+  );
 
-  Map<String, dynamic> toMap() =>
-      {'name': name, 'role': roleId, 'services': serviceIds, 'time': time};
+  Map<String, dynamic> toMap() => {
+    'name': name,
+    'role': roleId,
+    'services': serviceIds,
+    'time': time,
+  };
 
-  OccasionPerson copyWith({String? name, String? roleId, List<String>? serviceIds, String? time}) =>
-      OccasionPerson(
-        name: name ?? this.name,
-        roleId: roleId ?? this.roleId,
-        serviceIds: serviceIds ?? this.serviceIds,
-        time: time ?? this.time,
-      );
+  OccasionPerson copyWith({
+    String? name,
+    String? roleId,
+    List<String>? serviceIds,
+    String? time,
+  }) => OccasionPerson(
+    name: name ?? this.name,
+    roleId: roleId ?? this.roleId,
+    serviceIds: serviceIds ?? this.serviceIds,
+    time: time ?? this.time,
+  );
 }
 
 /// One offer in the negotiation history.
 class Offer {
-  const Offer({required this.by, required this.amount, required this.at, this.note});
+  const Offer({
+    required this.by,
+    required this.amount,
+    required this.at,
+    this.note,
+  });
   final String by; // 'artist' | 'client'
   final double amount;
   final DateTime at;
   final String? note;
 
   factory Offer.fromMap(Map<String, dynamic> m) => Offer(
-        by: (m['by'] ?? '') as String,
-        amount: (m['amount'] as num? ?? 0).toDouble(),
-        at: (m['at'] as Timestamp?)?.toDate() ?? DateTime.now(),
-        note: m['note'] as String?,
-      );
+    by: (m['by'] ?? '') as String,
+    amount: (m['amount'] as num? ?? 0).toDouble(),
+    at: (m['at'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    note: m['note'] as String?,
+  );
 
-  Map<String, dynamic> toMap() =>
-      {'by': by, 'amount': amount, 'at': Timestamp.fromDate(at), 'note': note};
+  Map<String, dynamic> toMap() => {
+    'by': by,
+    'amount': amount,
+    'at': Timestamp.fromDate(at),
+    'note': note,
+  };
 }
 
 /// bookings/{id} – one client ⇄ one artist for one occasion.
@@ -127,6 +148,7 @@ class Booking {
     this.styleTags = const [],
     this.notes = '',
     this.brief,
+    this.aiBrief,
     this.price,
     this.clientCounter,
     this.offers = const [],
@@ -160,6 +182,9 @@ class Booking {
 
   /// AI "smart booking brief" for the artist.
   final String? brief;
+
+  /// Structured Part 3 brief persisted for the artist request screen.
+  final Map<String, dynamic>? aiBrief;
 
   /// Artist's current offer (total, before travel fee).
   final double? price;
@@ -195,9 +220,13 @@ class Booking {
       status: BookingStatus.parse(d['status'] as String?),
       occasionType: (d['occasionType'] ?? 'other') as String,
       date: (d['date'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      location: GeoAddress.fromMap((d['location'] as Map?)?.cast<String, dynamic>()),
+      location: GeoAddress.fromMap(
+        (d['location'] as Map?)?.cast<String, dynamic>(),
+      ),
       people: ((d['people'] ?? const []) as List)
-          .map((e) => OccasionPerson.fromMap(Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) => OccasionPerson.fromMap(Map<String, dynamic>.from(e as Map)),
+          )
           .toList(),
       occasionId: d['occasionId'] as String?,
       clientName: (d['clientName'] ?? '') as String,
@@ -205,9 +234,12 @@ class Booking {
       artistName: (d['artistName'] ?? '') as String,
       artistPhotoUrl: d['artistPhotoUrl'] as String?,
       referencePhotoUrl: d['referencePhotoUrl'] as String?,
-      styleTags: List<String>.from(d['styleTags'] ?? const []),
+      styleTags: StyleTags.validateTags(
+        List<String>.from(d['styleTags'] ?? const []),
+      ),
       notes: (d['notes'] ?? '') as String,
       brief: d['brief'] as String?,
+      aiBrief: (d['aiBrief'] as Map?)?.cast<String, dynamic>(),
       price: (d['price'] as num?)?.toDouble(),
       clientCounter: (d['clientCounter'] as num?)?.toDouble(),
       offers: ((d['offers'] ?? const []) as List)
