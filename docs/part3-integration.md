@@ -147,3 +147,48 @@ The Storage rules validate image type/size on create and update and authorize
 deletion separately for the owning UID. This is required because Storage delete
 requests do not contain `request.resource`. The rules are prepared locally but
 have not been deployed.
+
+## Firebase deployment targets and secure review summaries
+
+The Flutter client uses `FirebaseFirestore.instance`, so all Firestore paths
+use the `(default)` database. The Functions Admin SDK also uses its default
+Firestore instance. The `nam5` database is not selected anywhere in the
+client or Functions code.
+
+Member 1 must deploy these local files to the `(default)` Firestore database:
+
+- `firestore.rules`
+- `firestore.indexes.json`
+
+The Storage rules are a separate deployment target. Deploy `storage.rules` to
+the project's default Storage bucket. The updated rules preserve authenticated
+UID ownership and the 8 MiB image/type checks for create/update, while using a
+separate ownership-only delete rule because delete requests have no
+`request.resource`.
+
+Review summaries are now prepared for trusted persistence in the existing
+`functions/index.js` review trigger. The Admin SDK aggregates the latest
+visible reviews, redacts email/phone patterns, optionally calls Gemini using
+the server-only `GEMINI_API_KEY` runtime secret, and writes
+`artists/{artistId}.aiReviewSummary`. The mobile client only reads the stored
+summary and no longer attempts a protected artist-document write.
+
+Required teammate integration:
+
+1. Member 1 must deploy the Firestore rules/indexes to `(default)` and Storage
+   rules to the default bucket.
+2. The Functions owner must deploy the updated review trigger and configure
+   `GEMINI_API_KEY` as a secret/runtime setting. The key must not be committed
+   or sent from the Flutter client.
+3. The Functions owner must verify the review query index and trigger region
+   against the actual `(default)` database location before deployment.
+
+No Firebase project settings, rules or Functions were deployed by Part 3.
+
+## Android App Check
+
+`lib/main.dart` now activates App Check immediately after Firebase
+initialization. Debug Android runs use `AndroidDebugProvider`; the debug token
+printed in Logcat must be registered for the existing Android app in Firebase
+Console. Non-debug Android runs use `AndroidPlayIntegrityProvider`. This keeps
+production enforcement enabled and does not add a bypass to the release path.

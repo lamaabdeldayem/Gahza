@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../services/ai_service.dart';
 import 'review_summary_service.dart';
 
 class ReviewSummaryScreen extends StatefulWidget {
@@ -37,9 +36,9 @@ class _ReviewSummaryScreenState extends State<ReviewSummaryScreen> {
       _error = null;
     });
     try {
-      final result = await FirebaseReviewSummaryService(
-        ai: AIService(),
-      ).refreshAfterReview(artistId: _artist.text.trim());
+      final result = await FirebaseReviewSummaryService().refreshAfterReview(
+        artistId: _artist.text.trim(),
+      );
       if (mounted) setState(() => _summary = result);
     } catch (_) {
       if (mounted) {

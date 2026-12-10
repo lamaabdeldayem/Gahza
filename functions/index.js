@@ -5,8 +5,9 @@
  * turn those changes into FCM notifications for the other person. Tapping a
  * notification opens /booking/<id> in the app (see `data.route`).
  *
- * IMPORTANT: Firestore triggers must run in the same region as the database.
- * Create the database in "nam5 (United States)" or change REGION below.
+ * The Flutter app and Admin SDK use the project's (default) Firestore
+ * database. A named database such as "nam5" would require explicit database
+ * configuration in both clients and triggers; this project does not do that.
  */
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
@@ -50,6 +51,69 @@ function formatDate(ts) {
 
 function egp(n) {
   return `EGP ${Math.round(Number(n || 0)).toLocaleString("en-US")}`;
+}
+
+function redactReviewText(value) {
+  return String(value || "")
+    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[redacted email]")
+    .replace(/(?<!\d)\+?\d[\d ()-]{7,}\d(?!\d)/g, "[redacted phone]")
+    .slice(0, 500);
+}
+
+/**
+ * Generates a summary only from the trusted review trigger. The API key is
+ * read from the Functions runtime and is never accepted from a client.
+ * If the secret is not configured, the previous summary remains unchanged.
+ */
+async function generateReviewSummary(texts) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || texts.length === 0) return null;
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        contents: [{
+          parts: [{
+            text: "Summarize these makeup artist reviews in one or two neutral sentences. Do not include names, contact details, or private information. Reviews:\n" + texts.join("\n"),
+          }],
+        }],
+        generationConfig: { temperature: 0.2, maxOutputTokens: 120 },
+      }),
+    },
+  );
+  if (!response.ok) {
+    logger.warn(`review summary request failed: ${response.status}`);
+    return null;
+  }
+  const body = await response.json();
+  const summary = body.candidates?.[0]?.content?.parts?.[0]?.text;
+  return typeof summary === "string" && summary.trim()
+    ? summary.trim().slice(0, 500)
+    : null;
+}
+
+async function refreshReviewSummary(artistId) {
+  const artistRef = db.collection("artists").doc(artistId);
+  const [artistSnap, reviewsSnap] = await Promise.all([
+    artistRef.get(),
+    db.collection("reviews")
+      .where("artistId", "==", artistId)
+      .orderBy("createdAt", "desc")
+      .limit(20)
+      .get(),
+  ]);
+  if (!artistSnap.exists) return;
+  const texts = reviewsSnap.docs
+    .filter((doc) => doc.get("hidden") !== true)
+    .map((doc) => redactReviewText(doc.get("text")))
+    .filter((text) => text.trim());
+  const summary = await generateReviewSummary(texts);
+  if (summary && summary !== artistSnap.get("aiReviewSummary")) {
+    await artistRef.set({ aiReviewSummary: summary }, { merge: true });
+  }
 }
 
 /** Sends a notification to every device of a user and drops dead tokens. */
@@ -187,6 +251,9 @@ exports.onReviewWritten = onDocumentWritten("reviews/{reviewId}", async (event) 
     rating: count ? Math.round((sum / count) * 10) / 10 : 0,
     reviewCount: count,
   });
+
+  // Persist the AI summary with Admin SDK privileges; clients never write it.
+  await refreshReviewSummary(artistId);
 
   if (!before && after) {
     await notifyUser(artistId, `New ${after.rating}★ review`,
