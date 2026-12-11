@@ -30,3 +30,5 @@ firestore-debug.log
 .env
 secrets.json
 service-account*.json
+
+rules-tests/node_modules/

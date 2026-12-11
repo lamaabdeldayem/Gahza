@@ -57,7 +57,11 @@ function egp(n) {
 async function notifyUser(uid, title, body, bookingId, type) {
   if (!uid) return;
 
-  const ref = db.collection("users").doc(uid);
+  const ref = db
+  .collection("users")
+  .doc(uid)
+  .collection("private")
+  .doc("meta");
   const snap = await ref.get();
   const tokens = (snap.get("fcmTokens") || []).filter(Boolean);
 

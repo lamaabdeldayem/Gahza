@@ -246,7 +246,7 @@ class SessionProvider extends ChangeNotifier {
                   throw StateError('Invalid user role');
                 }
 
-                _user = AppUser.fromDoc(doc);
+                _user = AppUser.fromDoc(doc, privateEmail: fbUser.email);
 
                 _status = SessionStatus.ready;
 

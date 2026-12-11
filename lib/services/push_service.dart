@@ -394,7 +394,7 @@ class PushService {
       _token = token;
 
       if (token != null) {
-        await Db.users.doc(uid).update({
+        await Db.privateMeta(uid).update({
           'fcmTokens': FieldValue.arrayUnion([token]),
         });
       }
@@ -408,7 +408,7 @@ class PushService {
         final previousToken = _token;
 
         try {
-          final ref = Db.users.doc(uid);
+          final ref = Db.privateMeta(uid);
 
           if (previousToken != null && previousToken != newToken) {
             await ref.update({
@@ -458,7 +458,7 @@ class PushService {
     if (token == null) return;
 
     try {
-      await Db.users.doc(uid).update({
+      await Db.privateMeta(uid).update({
         'fcmTokens': FieldValue.arrayRemove([token]),
       });
     } catch (error) {
