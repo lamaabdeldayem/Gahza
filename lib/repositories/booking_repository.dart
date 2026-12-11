@@ -130,11 +130,12 @@ class BookingRepository {
         'depositAmount': BookingFlow.deposit(b.total),
       });
 
-  /// Suggest another price; the artist answers with a new offer or declines.
-  static Future<void> counter(Booking b, double amount, {String? note}) =>
+  /// Suggest another TOTAL (travel included); the artist answers with a new
+  /// offer or declines.
+  static Future<void> counter(Booking b, double total, {String? note}) =>
       _move(b, BookingStatus.countered, BookingActor.client, {
-        'clientCounter': amount,
-        'offers': FieldValue.arrayUnion([_offer('client', amount, note)]),
+        'clientCounter': total,
+        'offers': FieldValue.arrayUnion([_offer('client', total, note)]),
       });
 
   static Future<void> cancel(Booking b, {String? reason}) =>
@@ -146,11 +147,18 @@ class BookingRepository {
   // Used by the debug panel on the booking screen; Part 4 (artist requests)
   // can call these too.
 
-  static Future<void> sendOffer(Booking b, double amount, {String? note}) =>
-      _move(b, BookingStatus.offered, BookingActor.artist, {
-        'price': amount,
-        'offers': FieldValue.arrayUnion([_offer('artist', amount, note)]),
-      });
+  /// The artist's offer as a TOTAL (travel included), like the price the
+  /// client sees. Stored as price = total − travel fee.
+  static Future<void> sendOffer(Booking b, double total, {String? note}) {
+    final price = total - b.travelFee;
+    if (price <= 0) {
+      throw ArgumentError('The total must be more than the travel fee (${b.travelFee.round()}).');
+    }
+    return _move(b, BookingStatus.offered, BookingActor.artist, {
+      'price': price,
+      'offers': FieldValue.arrayUnion([_offer('artist', total, note)]),
+    });
+  }
 
   static Future<void> decline(Booking b, {String? reason}) =>
       _move(b, BookingStatus.declined, BookingActor.artist, {

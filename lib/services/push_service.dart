@@ -64,9 +64,14 @@ class PushService {
     _router!.push(route);
   }
 
+  /// Booking id of the chat on screen right now (set by ChatScreen), so a
+  /// new message there doesn't also pop a notification banner.
+  static String? openChatId;
+
   static Future<void> _showForeground(RemoteMessage m) async {
     final n = m.notification;
     if (n == null) return;
+    if (m.data['type'] == 'chat' && m.data['bookingId'] == openChatId) return;
     await _local.show(
       id: m.hashCode,
       title: n.title,

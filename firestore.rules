@@ -75,8 +75,22 @@ service cloud.firestore {
       function positive(field) {
         return request.resource.data[field] is number && request.resource.data[field] > 0;
       }
+      // Chat summary (lib/repositories/chat_repository.dart): either party
+      // may update the last message (as themselves) and their OWN read time,
+      // nothing else, without changing the status.
+      function chatTouch() {
+        return request.resource.data.status == resource.data.status
+          && changed().hasOnly(['lastMessage', 'lastMessageAt', 'chatRead'])
+          && request.resource.data.get('chatRead', {}).diff(resource.data.get('chatRead', {}))
+               .affectedKeys().hasOnly([uid()])
+          && (!changed().hasAny(['lastMessage', 'lastMessageAt'])
+              || (request.resource.data.lastMessage.senderId == uid()
+                  && request.resource.data.lastMessageAt == request.time));
+      }
 
       allow update: if unchanged(['clientId', 'artistId', 'createdAt']) && (
+        ((isClientOf(resource.data) || isArtistOf(resource.data)) && chatTouch())
+        ||
         (isArtistOf(resource.data) && (
              ((from('requested') || from('countered')) && to('offered')
                && step(['price', 'offers']) && positive('price'))
@@ -106,8 +120,15 @@ service cloud.firestore {
       match /messages/{messageId} {
         function booking() { return get(/databases/$(database)/documents/bookings/$(bookingId)).data; }
         allow read: if isClientOf(booking()) || isArtistOf(booking()) || isAdmin();
+        // Text (1–1000 chars) or a photo URL, sent as yourself, server time.
         allow create: if (isClientOf(booking()) || isArtistOf(booking()))
-          && request.resource.data.senderId == uid();
+          && request.resource.data.senderId == uid()
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'imageUrl', 'createdAt'])
+          && request.resource.data.createdAt == request.time
+          && ((request.resource.data.get('text', null) is string
+               && request.resource.data.text.size() > 0
+               && request.resource.data.text.size() <= 1000)
+              || request.resource.data.get('imageUrl', null) is string);
         allow update, delete: if false;
       }
     }

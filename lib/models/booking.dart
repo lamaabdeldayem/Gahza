@@ -144,6 +144,10 @@ class Booking {
     this.estimateMax = 0,
     this.cancelReason,
     this.declineReason,
+    this.lastMessageText,
+    this.lastMessageSenderId,
+    this.lastMessageAt,
+    this.chatRead = const {},
   });
 
   final String id;
@@ -193,6 +197,25 @@ class Booking {
   final String? cancelReason;
   final String? declineReason;
 
+  // Chat summary, written together with each message (see ChatRepository).
+  final String? lastMessageText;
+  final String? lastMessageSenderId;
+  final DateTime? lastMessageAt;
+
+  /// uid -> when that person last opened the chat.
+  final Map<String, DateTime> chatRead;
+
+  bool get hasMessages => lastMessageSenderId != null;
+
+  /// True when the other person wrote after [uid] last opened the chat.
+  bool hasUnreadFor(String? uid) {
+    if (uid == null || lastMessageSenderId == null || lastMessageSenderId == uid) return false;
+    final at = lastMessageAt;
+    if (at == null) return false;
+    final read = chatRead[uid];
+    return read == null || read.isBefore(at);
+  }
+
   /// The artist's latest offer note, if any.
   String? get lastArtistNote {
     for (final o in offers.reversed) {
@@ -207,6 +230,11 @@ class Booking {
   factory Booking.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? const {};
     final times = <String, DateTime>{};
+    final read = <String, DateTime>{};
+    (d['chatRead'] as Map?)?.forEach((k, v) {
+      if (v is Timestamp) read[k as String] = v.toDate();
+    });
+    final last = (d['lastMessage'] as Map?)?.cast<String, dynamic>();
     (d['statusTimes'] as Map?)?.forEach((k, v) {
       if (v is Timestamp) times[k as String] = v.toDate();
     });
@@ -249,6 +277,10 @@ class Booking {
       estimateMax: (d['estimateMax'] as num? ?? 0).toDouble(),
       cancelReason: d['cancelReason'] as String?,
       declineReason: d['declineReason'] as String?,
+      lastMessageText: last?['text'] as String?,
+      lastMessageSenderId: last?['senderId'] as String?,
+      lastMessageAt: (d['lastMessageAt'] as Timestamp?)?.toDate(),
+      chatRead: read,
     );
   }
 }

@@ -10,8 +10,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/artist/artist_calendar_screen.dart';
+import 'features/artist/artist_requests_screen.dart';
+import 'features/artist/request_reply_screen.dart';
 import 'features/auth/auth_screens.dart';
 import 'features/booking/booking_details_screen.dart';
+import 'features/chat/chat_screen.dart';
+import 'features/chat/chats_screen.dart';
 import 'features/client/artist_profile_screen.dart';
 import 'features/client/booking/booking_request_screen.dart';
 import 'features/client/bookings/my_bookings_screen.dart';
@@ -74,12 +78,12 @@ GoRouter buildRouter(SessionProvider session) {
       // ------------------------------------------------------------ client
       // Bottom bar from the Gahza design: Home · Match · Bookings · Chats · Profile.
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => RoleShell(shell: shell, items: const [
-          NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
-          NavItem(Icons.auto_awesome_outlined, Icons.auto_awesome, 'Match'),
-          NavItem(Icons.calendar_month_outlined, Icons.calendar_month, 'Bookings'),
-          NavItem(Icons.chat_bubble_outline, Icons.chat_bubble, 'Chats'),
-          NavItem(Icons.person_outline, Icons.person, 'Profile'),
+        builder: (context, state, shell) => RoleShell(shell: shell, items: [
+          const NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
+          const NavItem(Icons.auto_awesome_outlined, Icons.auto_awesome, 'Match'),
+          const NavItem(Icons.calendar_month_outlined, Icons.calendar_month, 'Bookings'),
+          NavItem(Icons.chat_bubble_outline, Icons.chat_bubble, 'Chats', badge: (icon) => ChatsBadge(child: icon)),
+          const NavItem(Icons.person_outline, Icons.person, 'Profile'),
         ]),
         branches: [
           StatefulShellBranch(routes: [
@@ -98,8 +102,7 @@ GoRouter buildRouter(SessionProvider session) {
           StatefulShellBranch(routes: [
             GoRoute(
               path: '/client/chats',
-              // Part 4 (Lama): chats.
-              builder: (_, _) => const ComingSoon(title: 'Chats', icon: Icons.chat_bubble_outline),
+              builder: (_, _) => const ChatsScreen(),
             ),
           ]),
           StatefulShellBranch(routes: [
@@ -112,18 +115,15 @@ GoRouter buildRouter(SessionProvider session) {
 
       // ------------------------------------------------------------ artist
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => RoleShell(shell: shell, items: const [
-          NavItem(Icons.inbox_outlined, Icons.inbox, 'Requests'),
-          NavItem(Icons.calendar_month_outlined, Icons.calendar_month, 'Calendar'),
-          NavItem(Icons.photo_library_outlined, Icons.photo_library, 'Portfolio'),
-          NavItem(Icons.person_outline, Icons.person, 'Profile'),
+        builder: (context, state, shell) => RoleShell(shell: shell, items: [
+          NavItem(Icons.inbox_outlined, Icons.inbox, 'Requests', badge: (icon) => NewRequestsBadge(child: icon)),
+          const NavItem(Icons.calendar_month_outlined, Icons.calendar_month, 'Calendar'),
+          const NavItem(Icons.photo_library_outlined, Icons.photo_library, 'Portfolio'),
+          const NavItem(Icons.person_outline, Icons.person, 'Profile'),
         ]),
         branches: [
           StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/artist/requests',
-              builder: (_, _) => const ComingSoon(title: 'Requests', icon: Icons.inbox),
-            ),
+            GoRoute(path: '/artist/requests', builder: (_, _) => const ArtistRequestsScreen()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/artist/calendar', builder: (_, _) => const ArtistCalendarScreen()),
@@ -166,6 +166,16 @@ GoRouter buildRouter(SessionProvider session) {
         ],
       ),
 
+      // Artist's chats list (from the chat icon on Requests). Artist-only.
+      GoRoute(path: '/artist/chats', builder: (_, _) => const ChatsScreen()),
+
+      // Artist answers a request (design 07). Starts with /artist/, so only
+      // artists can open it (guard above). Full screen, no bottom bar.
+      GoRoute(
+        path: '/artist/request/:id',
+        builder: (_, s) => RequestReplyScreen(bookingId: s.pathParameters['id']!),
+      ),
+
       // ------------------------------------------------- shared, with params
       GoRoute(
         path: '/artists/:id',
@@ -185,8 +195,7 @@ GoRouter buildRouter(SessionProvider session) {
         routes: [
           GoRoute(
             path: 'chat',
-            // Part 4 (Lama): in-booking chat.
-            builder: (_, s) => ComingSoon(title: 'Chat ${s.pathParameters['id']}'),
+            builder: (_, s) => ChatScreen(bookingId: s.pathParameters['id']!),
           ),
           GoRoute(
             path: 'review',

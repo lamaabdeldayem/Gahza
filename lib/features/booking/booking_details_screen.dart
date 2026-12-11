@@ -121,11 +121,11 @@ class _BookingPageState extends State<_BookingPage> {
       context,
       title: context.trRead('Counter-offer', 'عرض مقابل'),
       subtitle: context.trRead(
-        '${_b.artistName} offered ${egp(_b.price ?? 0)}. Suggest your price.',
-        '${_b.artistName} عرضت ${egp(_b.price ?? 0)}. اقترحي سعرك.',
+        '${_b.artistName} offered ${egp(_b.total)} in total. Suggest your total (travel included).',
+        '${_b.artistName} عرضت ${egp(_b.total)} إجمالي. اقترحي الإجمالي (شامل الانتقال).',
       ),
       action: context.trRead('Send counter-offer', 'ابعتي العرض'),
-      initial: _b.price,
+      initial: _b.total,
     );
     if (r == null || !mounted) return;
     await _run(
@@ -146,33 +146,6 @@ class _BookingPageState extends State<_BookingPage> {
     );
     if (reason == null || !mounted) return;
     await _run(() => BookingRepository.cancel(_b, reason: reason), context.trRead('Booking cancelled', 'الحجز اتلغى'));
-  }
-
-  // ------------------------------------------------------- artist (debug)
-  Future<void> _sendOffer() async {
-    final r = await showAmountSheet(
-      context,
-      title: context.trRead('Send offer', 'ابعتي عرض'),
-      subtitle: _b.estimateMax > 0
-          ? context.trRead('Client saw ${egpRange(_b.estimateMin, _b.estimateMax)}.',
-              'العميلة شافت ${egpRange(_b.estimateMin, _b.estimateMax)}.')
-          : context.trRead('Your price for everything.', 'سعرك لكل حاجة.'),
-      action: context.trRead('Send offer', 'ابعتي العرض'),
-      initial: _b.clientCounter ?? (_b.estimateMin > 0 ? _b.estimateMin : null),
-    );
-    if (r == null || !mounted) return;
-    await _run(() => BookingRepository.sendOffer(_b, r.amount, note: r.note), 'Offer sent');
-  }
-
-  Future<void> _decline() async {
-    final reason = await askReason(
-      context,
-      title: 'Decline this request?',
-      message: 'The client will be notified.',
-      confirm: 'Decline',
-    );
-    if (reason == null || !mounted) return;
-    await _run(() => BookingRepository.decline(_b, reason: reason), 'Request declined');
   }
 
   @override
@@ -239,6 +212,7 @@ class _BookingPageState extends State<_BookingPage> {
                   onAccept: isClient ? _accept : null,
                   onCounter: isClient ? _counter : null,
                   onCancel: isClient ? _cancel : null,
+                  onReply: isArtist ? () => context.push('/artist/request/${_b.id}') : null,
                 ),
 
                 if (showQr) ...[
@@ -266,8 +240,6 @@ class _BookingPageState extends State<_BookingPage> {
                   _ArtistDebugPanel(
                     booking: _b,
                     busy: _busy,
-                    onOffer: _sendOffer,
-                    onDecline: _decline,
                     onTheWay: () => _run(() => BookingRepository.markOnTheWay(_b), 'Marked on the way'),
                     onArrived: () => _run(() => BookingRepository.markArrived(_b), 'Checked in'),
                     onCompleted: () => _run(() => BookingRepository.markCompleted(_b), 'Marked completed'),
@@ -320,7 +292,12 @@ class _PartyCard extends StatelessWidget {
             tooltip: context.tr('Chat', 'شات'),
             onPressed: () => context.push('/booking/${b.id}/chat'),
             style: IconButton.styleFrom(backgroundColor: ZColors.blush, fixedSize: const Size(44, 44)),
-            icon: const Icon(Icons.chat_bubble_outline, size: 19, color: ZColors.rosewoodDark),
+            icon: Badge(
+              smallSize: 9,
+              backgroundColor: ZColors.rosewood,
+              isLabelVisible: b.hasUnreadFor(context.select<SessionProvider, String?>((s) => s.uid)),
+              child: const Icon(Icons.chat_bubble_outline, size: 19, color: ZColors.rosewoodDark),
+            ),
           ),
         ],
       ),
@@ -337,6 +314,7 @@ class _ActionCard extends StatelessWidget {
     this.onAccept,
     this.onCounter,
     this.onCancel,
+    this.onReply,
   });
 
   final Booking booking;
@@ -345,6 +323,9 @@ class _ActionCard extends StatelessWidget {
   final VoidCallback? onAccept;
   final VoidCallback? onCounter;
   final VoidCallback? onCancel;
+
+  /// Artist: opens the reply screen (offer / accept counter / decline).
+  final VoidCallback? onReply;
 
   @override
   Widget build(BuildContext context) {
@@ -451,6 +432,19 @@ class _ActionCard extends StatelessWidget {
                 side: const BorderSide(color: Color(0x73FFFFFF)),
               ),
               child: Text(context.tr('Suggest another price', 'اقترحي سعر تاني')),
+            ),
+          ],
+
+          if (!client &&
+              onReply != null &&
+              (b.status == BookingStatus.requested || b.status == BookingStatus.countered)) ...[
+            const SizedBox(height: 14),
+            FilledButton(
+              onPressed: onReply,
+              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.ink),
+              child: Text(b.status == BookingStatus.countered
+                  ? context.tr('Answer the counter-offer', 'ردي على العرض')
+                  : context.tr('Reply to request', 'ردي على الطلب')),
             ),
           ],
 
@@ -836,14 +830,13 @@ class _OfferHistory extends StatelessWidget {
   }
 }
 
-/// DEBUG ONLY (hidden in release builds): the artist's moves, so the team
-/// can test the full client ⇄ artist flow before Part 4's screens exist.
+/// DEBUG ONLY (hidden in release builds): the artist's day-of moves, so the
+/// team can test the whole flow before the QR scanner (Part 5) and the
+/// artist's day-of screen exist. Replying to requests has its own screen.
 class _ArtistDebugPanel extends StatelessWidget {
   const _ArtistDebugPanel({
     required this.booking,
     required this.busy,
-    required this.onOffer,
-    required this.onDecline,
     required this.onTheWay,
     required this.onArrived,
     required this.onCompleted,
@@ -851,15 +844,14 @@ class _ArtistDebugPanel extends StatelessWidget {
 
   final Booking booking;
   final bool busy;
-  final VoidCallback onOffer;
-  final VoidCallback onDecline;
   final VoidCallback onTheWay;
   final VoidCallback onArrived;
   final VoidCallback onCompleted;
 
   @override
   Widget build(BuildContext context) {
-    final next = BookingFlow.nextFor(booking.status, BookingActor.artist);
+    final next = BookingFlow.nextFor(booking.status, BookingActor.artist)
+        .difference({BookingStatus.offered, BookingStatus.declined});
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -875,22 +867,18 @@ class _ArtistDebugPanel extends StatelessWidget {
               const Icon(Icons.science_outlined, size: 18, color: ZColors.warning),
               const SizedBox(width: 6),
               Expanded(
-                child: Text('Artist actions (debug — replaced by Part 4 screens)',
+                child: Text('Artist day-of actions (debug only)',
                     style: ZType.ui(size: 12.5, weight: FontWeight.w700, color: const Color(0xFF8A5A12))),
               ),
             ],
           ),
           const SizedBox(height: 10),
           if (next.isEmpty)
-            Text('Nothing for the artist to do now.', style: ZType.ui(size: 13, color: const Color(0xFF8A5A12))),
+            Text('Nothing to do here now (reply to requests with the button above).', style: ZType.ui(size: 13, color: const Color(0xFF8A5A12))),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (next.contains(BookingStatus.offered))
-                FilledButton(onPressed: busy ? null : onOffer, child: const Text('Send offer')),
-              if (next.contains(BookingStatus.declined))
-                OutlinedButton(onPressed: busy ? null : onDecline, child: const Text('Decline')),
               if (next.contains(BookingStatus.onTheWay))
                 FilledButton(onPressed: busy ? null : onTheWay, child: const Text('On my way')),
               if (next.contains(BookingStatus.arrived))

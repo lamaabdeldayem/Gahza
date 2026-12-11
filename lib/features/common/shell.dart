@@ -7,10 +7,18 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 class NavItem {
-  const NavItem(this.icon, this.selectedIcon, this.label);
+  const NavItem(this.icon, this.selectedIcon, this.label, {this.badge});
   final IconData icon;
   final IconData selectedIcon;
   final String label;
+
+  /// Optional wrapper for the icon, e.g. a live count badge.
+  final Widget Function(Widget icon)? badge;
+
+  Widget iconWidget(bool selected) {
+    final i = Icon(selected ? selectedIcon : icon);
+    return badge == null ? i : badge!(i);
+  }
 }
 
 class RoleShell extends StatelessWidget {
@@ -36,8 +44,8 @@ class RoleShell extends StatelessWidget {
                 destinations: [
                   for (final it in items)
                     NavigationRailDestination(
-                      icon: Icon(it.icon),
-                      selectedIcon: Icon(it.selectedIcon),
+                      icon: it.iconWidget(false),
+                      selectedIcon: it.iconWidget(true),
                       label: Text(it.label),
                     ),
                 ],
@@ -57,8 +65,8 @@ class RoleShell extends StatelessWidget {
         destinations: [
           for (final it in items)
             NavigationDestination(
-              icon: Icon(it.icon),
-              selectedIcon: Icon(it.selectedIcon),
+              icon: it.iconWidget(false),
+              selectedIcon: it.iconWidget(true),
               label: it.label,
             ),
         ],

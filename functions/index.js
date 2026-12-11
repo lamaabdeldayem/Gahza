@@ -66,7 +66,7 @@ async function notifyUser(uid, title, body, bookingId, type) {
     data: {
       type: type || "booking",
       bookingId: bookingId || "",
-      route: bookingId ? `/booking/${bookingId}` : "/",
+      route: bookingId ? `/booking/${bookingId}${type === "chat" ? "/chat" : ""}` : "/",
     },
     android: {
       priority: "high",
