@@ -10,10 +10,25 @@ service firebase.storage {
     }
 
     // users/{uid}/... : avatar, reference looks, selfies
-    match /users/{userId}/{allPaths=**} {
-      allow read: if signedIn();
-      allow write: if signedIn() && request.auth.uid == userId && isImage();
-    }
+// User profile picture.
+match /users/{userId}/avatar.jpg {
+  allow read: if signedIn();
+
+  allow write: if signedIn()
+    && request.auth.uid == userId
+    && request.resource.contentType == 'image/jpeg'
+    && request.resource.size < 5 * 1024 * 1024;
+}
+
+// Other user images.
+  match /users/{userId}/{firstSegment}/{remainingPaths=**} {
+    allow read: if signedIn();
+
+    allow write: if signedIn()
+      && request.auth.uid == userId
+      && firstSegment != 'avatar.jpg'
+      && isImage();
+  }
     // artists/{uid}/portfolio/...
     match /artists/{artistId}/{allPaths=**} {
       allow read: if signedIn();
