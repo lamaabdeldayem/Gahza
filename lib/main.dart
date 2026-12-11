@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
+import 'core/firebase_environment.dart';
 import 'firebase_options.dart';
 import 'providers/session_provider.dart';
 import 'providers/settings_provider.dart';
@@ -15,15 +16,21 @@ import 'services/local_store.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  if (FirebaseEnvironment.useEmulators) return;
+
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // Initialize either local or cloud Firebase.
+  await FirebaseEnvironment.initialize();
 
-  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  // Cloud Messaging is not part of local emulator testing.
+  if (!FirebaseEnvironment.useEmulators) {
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  }
 
   await LocalStore.init();
 
@@ -38,12 +45,14 @@ Future<void> main() async {
           lazy: false,
           catchError: (_, error) {
             debugPrint('Authentication stream error: $error');
+
             return FirebaseAuth.instance.currentUser;
           },
         ),
 
         ChangeNotifierProvider(create: (_) => SessionProvider()),
       ],
+
       child: const ZaffaApp(),
     ),
   );
