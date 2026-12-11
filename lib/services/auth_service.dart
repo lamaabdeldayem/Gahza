@@ -3,6 +3,7 @@
 // Firebase Auth (requirement B): email/password + Google, persistent sessions.
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import '../core/constants.dart';
 import '../models/app_user.dart';
@@ -28,10 +29,15 @@ class AuthService {
   }
 
   /// Google sign-in through Firebase's own OAuth flow (no extra package).
-  /// Android needs the app's SHA-1 in the Firebase console (see SETUP.md).
+  /// Android needs the app's SHA-1 in the Firebase console (see SETUP.md);
+  /// on web it opens a Google popup.
   static Future<void> signInWithGoogle() async {
     final provider = GoogleAuthProvider()..addScope('email');
-    await _auth.signInWithProvider(provider);
+    if (kIsWeb) {
+      await _auth.signInWithPopup(provider);
+    } else {
+      await _auth.signInWithProvider(provider);
+    }
   }
 
   static Future<void> sendPasswordReset(String email) =>

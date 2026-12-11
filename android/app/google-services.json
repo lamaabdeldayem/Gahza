@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "645664025035-sbn42uv98f9vfleba4rd4u6vuab3o58e.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.zaffa.zaffa",
+            "certificate_hash": "5af2c561fd382665a766378df148dc6e015728eb"
+          }
+        },
+        {
           "client_id": "645664025035-o14bvcrhv8rd92r0qfj68m7o6nmpe3nv.apps.googleusercontent.com",
           "client_type": 3
         }

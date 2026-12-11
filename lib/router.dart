@@ -10,6 +10,10 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'features/auth/auth_screens.dart';
+import 'features/client/artist_profile_screen.dart';
+import 'features/client/booking/booking_request_screen.dart';
+import 'features/client/discover_screen.dart';
+import 'features/client/favorites_screen.dart';
 import 'features/common/profile_screen.dart';
 import 'features/common/shell.dart';
 import 'models/app_user.dart';
@@ -54,35 +58,49 @@ GoRouter buildRouter(SessionProvider session) {
       GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
       GoRoute(path: '/welcome', builder: (_, _) => const WelcomeScreen()),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
-      GoRoute(path: '/sign-up', builder: (_, _) => const SignUpScreen()),
+      GoRoute(
+        path: '/sign-up',
+        // /sign-up?role=artist preselects "I'm an artist" (from Welcome).
+        builder: (_, s) => SignUpScreen(
+          initialRole: s.uri.queryParameters['role'] == 'artist' ? UserRole.artist : UserRole.client,
+        ),
+      ),
       GoRoute(path: '/choose-role', builder: (_, _) => const ChooseRoleScreen()),
       GoRoute(path: '/profile/edit', builder: (_, _) => const EditProfileScreen()),
 
       // ------------------------------------------------------------ client
+      // Bottom bar from the Gahza design: Home · Match · Bookings · Chats · Profile.
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => RoleShell(shell: shell, items: const [
-          NavItem(Icons.search_outlined, Icons.search, 'Discover'),
-          NavItem(Icons.event_note_outlined, Icons.event_note, 'Bookings'),
-          NavItem(Icons.favorite_outline, Icons.favorite, 'Favorites'),
+          NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
+          NavItem(Icons.auto_awesome_outlined, Icons.auto_awesome, 'Match'),
+          NavItem(Icons.calendar_month_outlined, Icons.calendar_month, 'Bookings'),
+          NavItem(Icons.chat_bubble_outline, Icons.chat_bubble, 'Chats'),
           NavItem(Icons.person_outline, Icons.person, 'Profile'),
         ]),
         branches: [
           StatefulShellBranch(routes: [
+            GoRoute(path: '/client/discover', builder: (_, _) => const DiscoverScreen()),
+          ]),
+          StatefulShellBranch(routes: [
             GoRoute(
-              path: '/client/discover',
-              builder: (_, _) => const ComingSoon(title: 'Discover artists', icon: Icons.search),
+              path: '/client/match',
+              // Part 3 (Dana): AI look matcher.
+              builder: (_, _) => const ComingSoon(title: 'AI look matcher', icon: Icons.auto_awesome),
             ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
               path: '/client/bookings',
-              builder: (_, _) => const ComingSoon(title: 'My bookings', icon: Icons.event_note),
+              // Part 2 day 3 (Malak): my bookings.
+              builder: (_, _) => const ComingSoon(title: 'My bookings', icon: Icons.calendar_month),
             ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
-              path: '/client/favorites',
-              builder: (_, _) => const ComingSoon(title: 'Favorites', icon: Icons.favorite),
+              path: '/client/chats',
+              // Part 4 (Lama): chats.
+              builder: (_, _) => const ComingSoon(title: 'Chats', icon: Icons.chat_bubble_outline),
             ),
           ]),
           StatefulShellBranch(routes: [
@@ -90,6 +108,8 @@ GoRouter buildRouter(SessionProvider session) {
           ]),
         ],
       ),
+      // Opened from the heart on Home (not a tab in the design).
+      GoRoute(path: '/client/favorites', builder: (_, _) => const FavoritesScreen()),
 
       // ------------------------------------------------------------ artist
       StatefulShellRoute.indexedStack(
@@ -153,7 +173,13 @@ GoRouter buildRouter(SessionProvider session) {
       // ------------------------------------------------- shared, with params
       GoRoute(
         path: '/artists/:id',
-        builder: (_, s) => ComingSoon(title: 'Artist ${s.pathParameters['id']}'),
+        builder: (_, s) => ArtistProfileScreen(artistId: s.pathParameters['id']!),
+      ),
+      // "Build your occasion" (design 05). Starts with /client, so only
+      // clients can open it (guard above).
+      GoRoute(
+        path: '/client/book/:artistId',
+        builder: (_, s) => BookingRequestScreen(artistId: s.pathParameters['artistId']!),
       ),
       GoRoute(
         path: '/booking/:id',

@@ -7,3 +7,4 @@ analyzer:
     - lib/firebase_options.dart
     - android/**
     - ios/**
+    - web/**

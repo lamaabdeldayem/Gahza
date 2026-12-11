@@ -1,9 +1,7 @@
 // lib/services/storage_service.dart
 //
 // Firebase Storage uploads for profile, portfolio, reference, review and
-// chat photos.
-import 'dart:io';
-
+// chat photos. Uploads the bytes (not a File) so it works on Android and web.
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -20,8 +18,8 @@ class StorageService {
   static Future<String> upload(XFile file, String folder) async {
     final name = '${DateTime.now().millisecondsSinceEpoch}.jpg';
     final ref = FirebaseStorage.instance.ref('$folder/$name');
-    await ref.putFile(
-      File(file.path),
+    await ref.putData(
+      await file.readAsBytes(),
       SettableMetadata(contentType: 'image/jpeg'),
     );
     return ref.getDownloadURL();

@@ -36,7 +36,7 @@ class _ZaffaAppState extends State<ZaffaApp> {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
     return MaterialApp.router(
-      title: 'Zaffa',
+      title: 'Gahza',
       debugShowCheckedModeBanner: false,
       theme: ZTheme.light(),
       darkTheme: ZTheme.dark(),

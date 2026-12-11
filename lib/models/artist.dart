@@ -63,6 +63,7 @@ class ArtistProfile {
     this.blockedDates = const [],
     this.instagram,
     this.reviewSummary,
+    this.coverUrl,
   });
 
   final String uid;
@@ -86,6 +87,9 @@ class ArtistProfile {
   final List<String> blockedDates;
   final String? instagram;
   final String? reviewSummary;
+
+  /// Best portfolio photo, shown on Home cards and the profile header.
+  final String? coverUrl;
 
   double get priceFrom => services.isEmpty
       ? 0
@@ -119,6 +123,7 @@ class ArtistProfile {
       blockedDates: List<String>.from(d['blockedDates'] ?? const []),
       instagram: d['instagram'] as String?,
       reviewSummary: d['reviewSummary'] as String?,
+      coverUrl: d['coverUrl'] as String?,
     );
   }
 
@@ -135,6 +140,7 @@ class ArtistProfile {
         'location': lat == null || lng == null ? null : GeoPoint(lat!, lng!),
         'blockedDates': blockedDates,
         'instagram': instagram,
+        'coverUrl': coverUrl,
       };
 
   ArtistProfile copyWith({
@@ -150,6 +156,7 @@ class ArtistProfile {
     double? lng,
     List<String>? blockedDates,
     String? instagram,
+    String? coverUrl,
   }) =>
       ArtistProfile(
         uid: uid,
@@ -169,6 +176,7 @@ class ArtistProfile {
         blockedDates: blockedDates ?? this.blockedDates,
         instagram: instagram ?? this.instagram,
         reviewSummary: reviewSummary,
+        coverUrl: coverUrl ?? this.coverUrl,
       );
 }
 
