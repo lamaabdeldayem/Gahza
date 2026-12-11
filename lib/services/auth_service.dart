@@ -156,10 +156,14 @@ class AuthService {
         'services': <Map<String, dynamic>>[],
         'styleTags': <String>[],
         'travelFee': 0,
+        'travelRadiusKm': 0,
+        'location': null,
+        'baseLocation': null,
         'blockedDates': <String>[],
         'rating': 0,
         'reviewCount': 0,
         'verified': false,
+        "onBoardingComplete": false,
         'createdAt': FieldValue.serverTimestamp(),
       });
     }

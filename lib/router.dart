@@ -14,6 +14,8 @@ import 'features/common/profile_screen.dart';
 import 'features/common/shell.dart';
 import 'models/app_user.dart';
 import 'providers/session_provider.dart';
+import 'features/artist/artist_onboarding_screen.dart';
+import 'core/artist_onboarding_gate.dart';
 
 String homeFor(UserRole role) => switch (role) {
   UserRole.client => '/client/discover',
@@ -59,7 +61,23 @@ GoRouter buildRouter(SessionProvider session) {
         case SessionStatus.ready:
           final role = session.role!;
           final home = homeFor(role);
+          // Check professional profile setup for artists.
+          if (role == UserRole.artist) {
+            final onboardingRedirect = ArtistOnboardingGate.redirect(
+              status: session.artistOnboardingStatus,
+              location: loc,
+            );
 
+            if (onboardingRedirect != null) {
+              return onboardingRedirect;
+            }
+
+            // Stay on the required onboarding screen
+            // until the professional profile is complete.
+            if (session.requiresArtistOnboarding) {
+              return null;
+            }
+          }
           if (loc == '/splash' ||
               loc == '/choose-role' ||
               loc == '/session-error' ||
@@ -166,6 +184,11 @@ GoRouter buildRouter(SessionProvider session) {
       GoRoute(
         path: '/profile/edit',
         builder: (_, _) => const EditProfileScreen(),
+      ),
+      GoRoute(
+        path: '/artist/onboarding',
+        name: 'artistOnboarding',
+        builder: (_, _) => const ArtistOnboardingScreen(),
       ),
 
       // ------------------------------------------------------------ client
