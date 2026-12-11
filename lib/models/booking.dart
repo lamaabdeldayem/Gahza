@@ -139,6 +139,11 @@ class Booking {
     this.createdAt,
     this.updatedAt,
     this.statusTimes = const {},
+    this.place = 'home',
+    this.estimateMin = 0,
+    this.estimateMax = 0,
+    this.cancelReason,
+    this.declineReason,
   });
 
   final String id;
@@ -178,6 +183,23 @@ class Booking {
 
   /// When each status was reached: {'confirmed': DateTime, ...}
   final Map<String, DateTime> statusTimes;
+
+  /// 'home' or 'venue' (location.place).
+  final String place;
+
+  /// Price range the client saw when sending the request.
+  final double estimateMin;
+  final double estimateMax;
+  final String? cancelReason;
+  final String? declineReason;
+
+  /// The artist's latest offer note, if any.
+  String? get lastArtistNote {
+    for (final o in offers.reversed) {
+      if (o.by == 'artist') return o.note;
+    }
+    return null;
+  }
 
   double get total => (price ?? 0) + travelFee;
   int get serviceCount => people.fold(0, (n, p) => n + p.serviceIds.length);
@@ -222,6 +244,11 @@ class Booking {
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (d['updatedAt'] as Timestamp?)?.toDate(),
       statusTimes: times,
+      place: ((d['location'] as Map?)?['place'] ?? 'home') as String,
+      estimateMin: (d['estimateMin'] as num? ?? 0).toDouble(),
+      estimateMax: (d['estimateMax'] as num? ?? 0).toDouble(),
+      cancelReason: d['cancelReason'] as String?,
+      declineReason: d['declineReason'] as String?,
     );
   }
 }

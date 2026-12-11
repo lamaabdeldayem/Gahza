@@ -2,6 +2,8 @@
 //
 // Reads artist data from Firestore as live streams (requirement C + D).
 // Screens never call Firestore directly: they use this class.
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../models/artist.dart';
 import '../models/review.dart';
 import '../services/db.dart';
@@ -38,4 +40,13 @@ class ArtistRepository {
       .limit(limit)
       .snapshots()
       .map((snap) => snap.docs.map(Review.fromDoc).where((r) => !r.hidden).toList());
+
+  /// Availability (Part 2): blocks or frees one day on the artist's calendar.
+  /// Blocked days are greyed out in the client's date picker.
+  static Future<void> setDayBlocked(String artistId, DateTime day, bool blocked) =>
+      Db.artists.doc(artistId).update({
+        'blockedDates': blocked
+            ? FieldValue.arrayUnion([ArtistProfile.dayKey(day)])
+            : FieldValue.arrayRemove([ArtistProfile.dayKey(day)]),
+      });
 }

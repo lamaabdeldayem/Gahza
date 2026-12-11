@@ -9,9 +9,12 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'features/artist/artist_calendar_screen.dart';
 import 'features/auth/auth_screens.dart';
+import 'features/booking/booking_details_screen.dart';
 import 'features/client/artist_profile_screen.dart';
 import 'features/client/booking/booking_request_screen.dart';
+import 'features/client/bookings/my_bookings_screen.dart';
 import 'features/client/discover_screen.dart';
 import 'features/client/favorites_screen.dart';
 import 'features/common/profile_screen.dart';
@@ -90,11 +93,7 @@ GoRouter buildRouter(SessionProvider session) {
             ),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/client/bookings',
-              // Part 2 day 3 (Malak): my bookings.
-              builder: (_, _) => const ComingSoon(title: 'My bookings', icon: Icons.calendar_month),
-            ),
+            GoRoute(path: '/client/bookings', builder: (_, _) => const MyBookingsScreen()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
@@ -127,10 +126,7 @@ GoRouter buildRouter(SessionProvider session) {
             ),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/artist/calendar',
-              builder: (_, _) => const ComingSoon(title: 'Calendar', icon: Icons.calendar_month),
-            ),
+            GoRoute(path: '/artist/calendar', builder: (_, _) => const ArtistCalendarScreen()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
@@ -181,13 +177,21 @@ GoRouter buildRouter(SessionProvider session) {
         path: '/client/book/:artistId',
         builder: (_, s) => BookingRequestScreen(artistId: s.pathParameters['artistId']!),
       ),
+      // Booking details / live status (design 06), for client and artist.
+      // Push notifications open this route.
       GoRoute(
         path: '/booking/:id',
-        builder: (_, s) => ComingSoon(title: 'Booking ${s.pathParameters['id']}'),
+        builder: (_, s) => BookingDetailsScreen(bookingId: s.pathParameters['id']!),
         routes: [
           GoRoute(
             path: 'chat',
+            // Part 4 (Lama): in-booking chat.
             builder: (_, s) => ComingSoon(title: 'Chat ${s.pathParameters['id']}'),
+          ),
+          GoRoute(
+            path: 'review',
+            // Part 4 (Lama): ratings & reviews.
+            builder: (_, s) => const ComingSoon(title: 'Leave a review', icon: Icons.star_rounded),
           ),
         ],
       ),

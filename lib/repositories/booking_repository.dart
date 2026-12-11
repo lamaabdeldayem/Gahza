@@ -8,6 +8,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/booking.dart';
+import '../models/booking_flow.dart';
 import '../services/db.dart';
 
 class BookingRepository {
@@ -92,6 +93,76 @@ class BookingRepository {
     });
     return ref.id;
   }
+
+  // ------------------------------------------------------------------ moves
+  // Each move changes only the fields the security rules allow for it, and
+  // stamps statusTimes.<status> so the timeline can show when it happened.
+
+  static Future<void> _move(
+    Booking b,
+    BookingStatus to,
+    BookingActor by, [
+    Map<String, Object?> extra = const {},
+  ]) {
+    if (!BookingFlow.canTransition(b.status, to, by)) {
+      throw StateError('A ${by.name} can\'t move a booking from ${b.status.value} to ${to.value}.');
+    }
+    return Db.bookings.doc(b.id).update({
+      'status': to.value,
+      'updatedAt': FieldValue.serverTimestamp(),
+      'statusTimes.${to.value}': FieldValue.serverTimestamp(),
+      ...extra,
+    });
+  }
+
+  static Map<String, dynamic> _offer(String by, double amount, String? note) => Offer(
+        by: by,
+        amount: amount,
+        at: DateTime.now(),
+        note: (note ?? '').trim().isEmpty ? null : note!.trim(),
+      ).toMap();
+
+  // ------------------------------------------------------------ client side
+
+  /// Accept the artist's offer and pay the (simulated) deposit.
+  static Future<void> confirmWithDeposit(Booking b) => _move(b, BookingStatus.confirmed, BookingActor.client, {
+        'depositPaid': true,
+        'depositAmount': BookingFlow.deposit(b.total),
+      });
+
+  /// Suggest another price; the artist answers with a new offer or declines.
+  static Future<void> counter(Booking b, double amount, {String? note}) =>
+      _move(b, BookingStatus.countered, BookingActor.client, {
+        'clientCounter': amount,
+        'offers': FieldValue.arrayUnion([_offer('client', amount, note)]),
+      });
+
+  static Future<void> cancel(Booking b, {String? reason}) =>
+      _move(b, BookingStatus.cancelled, BookingActor.client, {
+        'cancelReason': (reason ?? '').trim().isEmpty ? null : reason!.trim(),
+      });
+
+  // ------------------------------------------------------------ artist side
+  // Used by the debug panel on the booking screen; Part 4 (artist requests)
+  // can call these too.
+
+  static Future<void> sendOffer(Booking b, double amount, {String? note}) =>
+      _move(b, BookingStatus.offered, BookingActor.artist, {
+        'price': amount,
+        'offers': FieldValue.arrayUnion([_offer('artist', amount, note)]),
+      });
+
+  static Future<void> decline(Booking b, {String? reason}) =>
+      _move(b, BookingStatus.declined, BookingActor.artist, {
+        'declineReason': (reason ?? '').trim().isEmpty ? null : reason!.trim(),
+      });
+
+  static Future<void> markOnTheWay(Booking b) => _move(b, BookingStatus.onTheWay, BookingActor.artist);
+
+  /// Part 5 calls this after scanning the client's QR code.
+  static Future<void> markArrived(Booking b) => _move(b, BookingStatus.arrived, BookingActor.artist);
+
+  static Future<void> markCompleted(Booking b) => _move(b, BookingStatus.completed, BookingActor.artist);
 
   /// Random secret shown as a QR code on the client's phone on the day.
   static String _checkInCode() {

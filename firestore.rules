@@ -63,23 +63,40 @@ service cloud.firestore {
         && request.resource.data.clientId == uid()
         && request.resource.data.status == 'requested';
 
-      // The two parties may only move the booking along the workflow:
+      // The two parties may only move the booking along the workflow, and
+      // each step may only change the fields that step needs (so nobody can,
+      // say, lower the price while confirming). Same list as
+      // lib/models/booking_flow.dart.
       // requested -> offered/declined -> (countered <-> offered) -> confirmed
       // -> on_the_way -> arrived (QR) -> completed
+      function step(extra) {
+        return changed().hasOnly(['status', 'updatedAt', 'statusTimes'].concat(extra));
+      }
+      function positive(field) {
+        return request.resource.data[field] is number && request.resource.data[field] > 0;
+      }
+
       allow update: if unchanged(['clientId', 'artistId', 'createdAt']) && (
         (isArtistOf(resource.data) && (
-             ((from('requested') || from('countered')) && (to('offered') || to('declined')))
-          || (from('confirmed') && to('on_the_way'))
-          || (from('on_the_way') && to('arrived'))
-          || (from('arrived') && to('completed'))
+             ((from('requested') || from('countered')) && to('offered')
+               && step(['price', 'offers']) && positive('price'))
+          || ((from('requested') || from('countered')) && to('declined')
+               && step(['declineReason']))
+          || (from('confirmed') && to('on_the_way') && step([]))
+          || (from('on_the_way') && to('arrived') && step(['depositReleased']))
+          || (from('arrived') && to('completed') && step([]))
           || (request.resource.data.status == resource.data.status
               && changed().hasOnly(['brief', 'updatedAt']))
         ))
         ||
         (isClientOf(resource.data) && (
-             (from('offered') && (to('confirmed') || to('countered')))
+             (from('offered') && to('confirmed')
+               && step(['depositPaid', 'depositAmount'])
+               && request.resource.data.depositPaid == true && positive('depositAmount'))
+          || (from('offered') && to('countered')
+               && step(['clientCounter', 'offers']) && positive('clientCounter'))
           || ((from('requested') || from('offered') || from('countered') || from('confirmed'))
-              && to('cancelled'))
+              && to('cancelled') && step(['cancelReason']))
           || (request.resource.data.status == resource.data.status
               && changed().hasOnly(['reviewed', 'brief', 'updatedAt']))
         ))
