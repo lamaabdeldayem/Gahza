@@ -146,13 +146,13 @@ class ProfileScreen extends StatelessWidget {
                             if (kDebugMode)
                               GahzaTile(
                                 icon: Icons.science_outlined,
-                                title: 'Fill demo artist profile (debug)',
-                                subtitle: 'Sample services + 3 portfolio photos',
+                                title: 'Add demo portfolio photos (debug)',
+                                subtitle: '3 photos + cover; fills only empty fields',
                                 onTap: () async {
                                   try {
                                     await seedDemoArtist(user.uid);
                                     if (context.mounted) {
-                                      showSnack(context, 'Demo services added. Check Discover as a client.');
+                                      showSnack(context, 'Demo photos added. Check Discover as a client.');
                                     }
                                   } catch (e) {
                                     if (context.mounted) showSnack(context, e.toString(), error: true);

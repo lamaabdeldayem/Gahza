@@ -61,8 +61,9 @@ const _presets = [
   },
 ];
 
-/// Writes one of three sample profiles (picked from the uid) to artists/{uid}
-/// and uploads the sample portfolio. Safe to press again: it overwrites.
+/// Uploads the sample portfolio (3 photos + cover) and fills only the profile
+/// fields that are still empty with one of three sample presets (picked from
+/// the uid). Safe to press again.
 Future<void> seedDemoArtist(String uid) async {
   final pick = uid.hashCode.abs() % _presets.length;
   final preset = _presets[pick];
@@ -101,12 +102,20 @@ Future<void> seedDemoArtist(String uid) async {
     });
   }
 
+  // Only fill what the artist hasn't set herself (onboarding comes first),
+  // so pressing this never wipes her real services, areas or bio.
+  final current = (await Db.artists.doc(uid).get()).data() ?? const <String, dynamic>{};
+  bool empty(String key) {
+    final v = current[key];
+    return v == null || (v is String && v.trim().isEmpty) || (v is List && v.isEmpty) || (v is num && v == 0);
+  }
+
   await Db.artists.doc(uid).update({
-    'bio': preset['bio'],
-    'areas': preset['areas'],
+    if (empty('bio')) 'bio': preset['bio'],
+    if (empty('areas')) 'areas': preset['areas'],
+    if (empty('travelFee')) 'travelFee': preset['travelFee'],
+    if (empty('services')) 'services': services,
     'styleTags': preset['styleTags'],
-    'travelFee': preset['travelFee'],
-    'services': services,
     'coverUrl': cover,
   });
 }
