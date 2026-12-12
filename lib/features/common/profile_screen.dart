@@ -91,7 +91,28 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (user.role == UserRole.artist) ...[
+            const SizedBox(height: 16),
 
+            SectionTitle(context.tr('Professional profile', 'الحساب المهني')),
+
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.storefront_outlined),
+                title: Text(
+                  context.tr('Edit artist profile', 'تعديل بيانات الأرتست'),
+                ),
+                subtitle: Text(
+                  context.tr(
+                    'Services, prices and service areas',
+                    'الخدمات والأسعار والمناطق',
+                  ),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.push('/artist/onboarding'),
+              ),
+            ),
+          ],
           SectionTitle(context.tr('Settings', 'الإعدادات')),
 
           Card(

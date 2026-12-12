@@ -1,48 +1,142 @@
+
 rules_version = '2';
 
-// Photos: profile pictures, artist portfolios, reference looks, review photos.
 service firebase.storage {
   match /b/{bucket}/o {
-    function signedIn() { return request.auth != null; }
+
+    // ==========================================
+    // HELPERS
+    // ==========================================
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn()
+        && request.auth.uid == userId;
+    }
+
     function isImage() {
-      return request.resource.contentType.matches('image/.*')
-        && request.resource.size < 8 * 1024 * 1024;
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches(
+          'image/.*'
+        );
     }
 
-    // users/{uid}/... : avatar, reference looks, selfies
-// User profile picture.
-match /users/{userId}/avatar.jpg {
-  allow read: if signedIn();
+    function isArtist() {
+      return signedIn()
+        && firestore.get(
+          /databases/(default)/documents/users/$(request.auth.uid)
+        ).data.role == 'artist';
+    }
 
-  allow write: if signedIn()
-    && request.auth.uid == userId
-    && request.resource.contentType == 'image/jpeg'
-    && request.resource.size < 5 * 1024 * 1024;
-}
+    function bookingData(bookingId) {
+      return firestore.get(
+        /databases/(default)/documents/bookings/$(bookingId)
+      ).data;
+    }
 
-// Other user images.
-  match /users/{userId}/{firstSegment}/{remainingPaths=**} {
-    allow read: if signedIn();
+    function isBookingParticipant(bookingId) {
+      return signedIn()
+        && (
+          bookingData(bookingId).clientId ==
+            request.auth.uid
+          ||
+          bookingData(bookingId).artistId ==
+            request.auth.uid
+        );
+    }
 
-    allow write: if signedIn()
-      && request.auth.uid == userId
-      && firstSegment != 'avatar.jpg'
-      && isImage();
-  }
-    // artists/{uid}/portfolio/...
-    match /artists/{artistId}/{allPaths=**} {
+    function isBookingClient(bookingId) {
+      return signedIn()
+        && bookingData(bookingId).clientId ==
+          request.auth.uid;
+    }
+
+    // ==========================================
+    // PROFILE PICTURES
+    // ==========================================
+
+    match /users/{userId}/avatar.jpg {
       allow read: if signedIn();
-      allow write: if signedIn() && request.auth.uid == artistId && isImage();
+
+      allow create, update: if isOwner(userId)
+        && isImage()
+        && request.resource.contentType ==
+          'image/jpeg';
+
+      allow delete: if isOwner(userId);
     }
-    // reviews/{bookingId}/{clientUid}/...
+
+    // ==========================================
+    // OTHER PRIVATE USER IMAGES
+    // ==========================================
+
+    match /users/{userId}/{firstSegment}/{remainingPaths=**} {
+
+      allow read: if isOwner(userId)
+        && firstSegment != 'avatar.jpg';
+
+      allow create, update: if isOwner(userId)
+        && firstSegment != 'avatar.jpg'
+        && isImage();
+
+      allow delete: if isOwner(userId)
+        && firstSegment != 'avatar.jpg';
+    }
+
+    // ==========================================
+    // ARTIST PORTFOLIO IMAGES
+    // ==========================================
+
+    match /artists/{artistId}/portfolio/{allPaths=**} {
+      allow read: if signedIn();
+
+      allow create, update: if isOwner(artistId)
+        && isArtist()
+        && isImage();
+
+      allow delete: if isOwner(artistId)
+        && isArtist();
+    }
+
+    // ==========================================
+    // REVIEW IMAGES
+    // ==========================================
+
     match /reviews/{bookingId}/{clientId}/{file} {
-      allow read: if signedIn();
-      allow write: if signedIn() && request.auth.uid == clientId && isImage();
+
+      allow read: if signedIn()
+        && firestore.exists(
+          /databases/(default)/documents/reviews/$(bookingId)
+        );
+
+      allow create, update: if isOwner(clientId)
+        && isBookingClient(bookingId)
+        && bookingData(bookingId).status == 'completed'
+        && isImage();
+
+      allow delete: if isOwner(clientId)
+        && isBookingClient(bookingId);
     }
-    // chat images: bookings/{bookingId}/{senderUid}/...
+
+    // ==========================================
+    // PRIVATE CHAT IMAGES
+    // ==========================================
+
     match /bookings/{bookingId}/{senderId}/{file} {
-      allow read: if signedIn();
-      allow write: if signedIn() && request.auth.uid == senderId && isImage();
+
+      allow read: if isBookingParticipant(bookingId);
+
+      allow create, update: if isOwner(senderId)
+        && isBookingParticipant(bookingId)
+        && isImage();
+
+      allow delete: if isOwner(senderId)
+        && isBookingParticipant(bookingId);
     }
   }
 }

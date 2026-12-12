@@ -22,25 +22,28 @@ class ArtistService {
   final int minutes;
 
   factory ArtistService.fromMap(Map<String, dynamic> m) => ArtistService(
-        id: (m['id'] ?? '') as String,
-        name: (m['name'] ?? '') as String,
-        category: ServiceCategory.values.firstWhere(
-          (c) => c.name == m['category'],
-          orElse: () => ServiceCategory.makeup,
-        ),
-        priceMin: (m['priceMin'] as num? ?? 0).toDouble(),
-        priceMax: (m['priceMax'] as num? ?? 0).toDouble(),
-        minutes: (m['minutes'] as num? ?? 60).toInt(),
-      );
+    id: (m['id'] ?? '') as String,
+    name: (m['name'] ?? '') as String,
+    category: ServiceCategory.values.firstWhere(
+      (c) => c.name == m['category'],
+      orElse: () => ServiceCategory.makeup,
+    ),
+    priceMin: ((m['priceFrom'] ?? m['priceMin']) as num? ?? 0).toDouble(),
+    priceMax: ((m['priceMax'] ?? m['priceFrom'] ?? m['priceMin']) as num? ?? 0)
+        .toDouble(),
+    minutes: ((m['durationMin'] ?? m['minutes']) as num? ?? 60).toInt(),
+  );
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'name': name,
-        'category': category.name,
-        'priceMin': priceMin,
-        'priceMax': priceMax,
-        'minutes': minutes,
-      };
+    'id': id,
+    'name': name,
+    'category': category.name,
+    'priceMin': priceMin,
+    'priceMax': priceMax,
+    'minutes': minutes,
+    'priceFrom': priceMin,
+    'durationMin': minutes,
+  };
 }
 
 /// artists/{uid} – the public profile clients browse.
@@ -55,6 +58,7 @@ class ArtistProfile {
     this.services = const [],
     this.styleTags = const [],
     this.travelFee = 0,
+    this.travelRadiusKm = 0,
     this.lat,
     this.lng,
     this.rating = 0,
@@ -76,6 +80,7 @@ class ArtistProfile {
   /// Union of the AI tags of the portfolio photos (look matcher index).
   final List<String> styleTags;
   final double travelFee;
+  final double travelRadiusKm;
   final double? lat;
   final double? lng;
   final double rating;
@@ -98,7 +103,7 @@ class ArtistProfile {
 
   factory ArtistProfile.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? const {};
-    final geo = d['location'];
+    final geo = d['baseLocation'] ?? d['location'];
     return ArtistProfile(
       uid: doc.id,
       displayName: (d['displayName'] ?? '') as String,
@@ -107,10 +112,13 @@ class ArtistProfile {
       areas: List<String>.from(d['areas'] ?? const []),
       occasions: List<String>.from(d['occasions'] ?? const []),
       services: ((d['services'] ?? const []) as List)
-          .map((e) => ArtistService.fromMap(Map<String, dynamic>.from(e as Map)))
+          .map(
+            (e) => ArtistService.fromMap(Map<String, dynamic>.from(e as Map)),
+          )
           .toList(),
       styleTags: List<String>.from(d['styleTags'] ?? const []),
       travelFee: (d['travelFee'] as num? ?? 0).toDouble(),
+      travelRadiusKm: (d['travelRadiusKm'] as num? ?? 0).toDouble(),
       lat: geo is GeoPoint ? geo.latitude : null,
       lng: geo is GeoPoint ? geo.longitude : null,
       rating: (d['rating'] as num? ?? 0).toDouble(),
@@ -124,18 +132,20 @@ class ArtistProfile {
 
   /// Fields the artist may edit (never rating / verified).
   Map<String, dynamic> toEditableMap() => {
-        'displayName': displayName,
-        'bio': bio,
-        'photoUrl': photoUrl,
-        'areas': areas,
-        'occasions': occasions,
-        'services': services.map((s) => s.toMap()).toList(),
-        'styleTags': styleTags,
-        'travelFee': travelFee,
-        'location': lat == null || lng == null ? null : GeoPoint(lat!, lng!),
-        'blockedDates': blockedDates,
-        'instagram': instagram,
-      };
+    'displayName': displayName,
+    'bio': bio,
+    'photoUrl': photoUrl,
+    'areas': areas,
+    'occasions': occasions,
+    'services': services.map((s) => s.toMap()).toList(),
+    'styleTags': styleTags,
+    'travelFee': travelFee,
+    'travelRadiusKm': travelRadiusKm,
+    'location': lat == null || lng == null ? null : GeoPoint(lat!, lng!),
+    'basedLocation': lat == null || lng == null ? null : GeoPoint(lat!, lng!),
+    'blockedDates': blockedDates,
+    'instagram': instagram,
+  };
 
   ArtistProfile copyWith({
     String? displayName,
@@ -146,30 +156,31 @@ class ArtistProfile {
     List<ArtistService>? services,
     List<String>? styleTags,
     double? travelFee,
+    double? travelRadiusKm,
     double? lat,
     double? lng,
     List<String>? blockedDates,
     String? instagram,
-  }) =>
-      ArtistProfile(
-        uid: uid,
-        displayName: displayName ?? this.displayName,
-        bio: bio ?? this.bio,
-        photoUrl: photoUrl ?? this.photoUrl,
-        areas: areas ?? this.areas,
-        occasions: occasions ?? this.occasions,
-        services: services ?? this.services,
-        styleTags: styleTags ?? this.styleTags,
-        travelFee: travelFee ?? this.travelFee,
-        lat: lat ?? this.lat,
-        lng: lng ?? this.lng,
-        rating: rating,
-        reviewCount: reviewCount,
-        verified: verified,
-        blockedDates: blockedDates ?? this.blockedDates,
-        instagram: instagram ?? this.instagram,
-        reviewSummary: reviewSummary,
-      );
+  }) => ArtistProfile(
+    uid: uid,
+    displayName: displayName ?? this.displayName,
+    bio: bio ?? this.bio,
+    photoUrl: photoUrl ?? this.photoUrl,
+    areas: areas ?? this.areas,
+    occasions: occasions ?? this.occasions,
+    services: services ?? this.services,
+    styleTags: styleTags ?? this.styleTags,
+    travelFee: travelFee ?? this.travelFee,
+    travelRadiusKm: travelRadiusKm ?? this.travelRadiusKm,
+    lat: lat ?? this.lat,
+    lng: lng ?? this.lng,
+    rating: rating,
+    reviewCount: reviewCount,
+    verified: verified,
+    blockedDates: blockedDates ?? this.blockedDates,
+    instagram: instagram ?? this.instagram,
+    reviewSummary: reviewSummary,
+  );
 }
 
 /// artists/{uid}/portfolio/{id}

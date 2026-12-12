@@ -1,6 +1,5 @@
 // lib/services/storage_service.dart
 
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
@@ -27,14 +26,45 @@ class StorageService {
   // ==========================================
 
   static Future<String> upload(XFile file, String folder) async {
+    final originalBytes = await file.readAsBytes();
+
+    if (originalBytes.isEmpty) {
+      throw ArgumentError('Please select a valid image.');
+    }
+
+    final decoded = img.decodeImage(originalBytes);
+
+    if (decoded == null) {
+      throw ArgumentError('Unsupported image format.');
+    }
+
+    var image = img.bakeOrientation(decoded);
+
+    // Preserve more detail for portfolio
+    // and reference images than for avatars.
+    if (image.width > 1600 || image.height > 1600) {
+      if (image.width >= image.height) {
+        image = img.copyResize(image, width: 1600);
+      } else {
+        image = img.copyResize(image, height: 1600);
+      }
+    }
+
+    var bytes = img.encodeJpg(image, quality: 85);
+
+    if (bytes.length >= maxAvatarBytes) {
+      bytes = img.encodeJpg(image, quality: 65);
+    }
+
+    if (bytes.length >= maxAvatarBytes) {
+      throw ArgumentError('Image must be smaller than 5 MB.');
+    }
+
     final name = '${DateTime.now().millisecondsSinceEpoch}.jpg';
 
     final ref = FirebaseStorage.instance.ref('$folder/$name');
 
-    await ref.putFile(
-      File(file.path),
-      SettableMetadata(contentType: 'image/jpeg'),
-    );
+    await ref.putData(bytes, SettableMetadata(contentType: 'image/jpeg'));
 
     return ref.getDownloadURL();
   }
