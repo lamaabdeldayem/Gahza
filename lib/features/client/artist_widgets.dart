@@ -137,7 +137,7 @@ class TopArtistCard extends StatelessWidget {
       width: 158,
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: () => context.push('/artists/${artist.uid}'),
+        onTap: () => context.push('/artist/${artist.uid}'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -206,7 +206,7 @@ class ArtistCard extends StatelessWidget {
         side: BorderSide(color: t.colorScheme.outlineVariant),
       ),
       child: InkWell(
-        onTap: () => context.push('/artists/${artist.uid}'),
+        onTap: () => context.push('/artist/${artist.uid}'),
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Row(

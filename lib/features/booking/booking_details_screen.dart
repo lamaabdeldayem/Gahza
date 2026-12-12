@@ -277,7 +277,7 @@ class _PartyCard extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: InkWell(
-              onTap: client ? () => context.push('/artists/${b.artistId}') : null,
+              onTap: client ? () => context.push('/artist/${b.artistId}') : null,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -290,7 +290,7 @@ class _PartyCard extends StatelessWidget {
           ),
           IconButton(
             tooltip: context.tr('Chat', 'شات'),
-            onPressed: () => context.push('/booking/${b.id}/chat'),
+            onPressed: () => context.push('/chat/${b.id}'),
             style: IconButton.styleFrom(backgroundColor: ZColors.blush, fixedSize: const Size(44, 44)),
             icon: Badge(
               smallSize: 9,

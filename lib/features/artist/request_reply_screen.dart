@@ -350,7 +350,7 @@ class _Header extends StatelessWidget {
                 _RoundButton(
                   icon: Icons.chat_bubble_outline_rounded,
                   tooltip: context.tr('Message ${b.clientName}', 'كلمي ${b.clientName}'),
-                  onTap: () => context.push('/booking/${b.id}/chat'),
+                  onTap: () => context.push('/chat/${b.id}'),
                 ),
               ],
             ),

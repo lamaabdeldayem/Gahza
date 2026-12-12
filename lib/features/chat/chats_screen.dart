@@ -116,7 +116,7 @@ class _ChatTile extends StatelessWidget {
     }
 
     return InkWell(
-      onTap: () => context.push('/booking/${b.id}/chat'),
+      onTap: () => context.push('/chat/${b.id}'),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
         child: Row(

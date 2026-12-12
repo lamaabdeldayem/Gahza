@@ -62,7 +62,7 @@ class FavoritesScreen extends StatelessWidget {
                     color: Theme.of(context).colorScheme.primary,
                     onPressed: () => box.delete(id),
                   ),
-                  onTap: () => context.push('/artists/$id'),
+                  onTap: () => context.push('/artist/$id'),
                 ),
               );
             },

@@ -1,4 +1,7 @@
 // lib/app.dart
+
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
@@ -18,36 +21,53 @@ class ZaffaApp extends StatefulWidget {
 }
 
 class _ZaffaAppState extends State<ZaffaApp> {
-  late final GoRouter _router = buildRouter(context.read<SessionProvider>());
+  late final SessionProvider _session;
+
+  late final GoRouter _router;
 
   @override
   void initState() {
     super.initState();
-    PushService.init(_router);
+
+    _session = context.read<SessionProvider>();
+
+    _router = buildRouter(_session);
+
+    unawaited(PushService.init(_router, _session));
   }
 
   @override
   void dispose() {
+    PushService.dispose();
+
     _router.dispose();
+
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
+
     return MaterialApp.router(
       title: 'Gahza',
+
       debugShowCheckedModeBanner: false,
+
       theme: ZTheme.light(),
       darkTheme: ZTheme.dark(),
       themeMode: settings.themeMode,
+
       locale: settings.locale,
+
       supportedLocales: const [Locale('en'), Locale('ar')],
+
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+
       routerConfig: _router,
     );
   }

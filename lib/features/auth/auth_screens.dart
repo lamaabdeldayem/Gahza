@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n.dart';
+import '../../core/validators.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/app_user.dart';
@@ -380,14 +381,19 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _forgot() async {
-    if (!_email.text.contains('@')) {
-      showSnack(context, context.trRead('Type your email first.', 'اكتبي إيميلك الأول.'));
+    if (_busy) return;
+    if (!Validators.isValidEmail(_email.text)) {
+      showSnack(context, context.trRead('Enter a valid email first.', 'اكتبي إيميل صحيح الأول.'), error: true);
       return;
     }
     await _run(() async {
-      await AuthService.sendPasswordReset(_email.text);
+      await AuthService.sendPasswordReset(_email.text.trim());
       if (mounted) {
-        showSnack(context, context.trRead('Reset link sent to your email.', 'بعتنالك لينك على الإيميل.'));
+        showSnack(
+          context,
+          context.trRead('If an account exists, a reset link will be sent to your email.',
+              'لو عندك حساب، هيوصلك لينك لتغيير كلمة السر.'),
+        );
       }
     });
   }
@@ -482,6 +488,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
+  final _phone = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   late UserRole _role = widget.initialRole;
@@ -489,18 +496,26 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   @override
   void dispose() {
-    for (final c in [_name, _email, _password, _confirm]) {
+    for (final c in [_name, _email, _phone, _password, _confirm]) {
       c.dispose();
     }
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
+    if (_busy || !_form.currentState!.validate()) return;
+    final session = context.read<SessionProvider>();
     setState(() => _busy = true);
     try {
-      final user = await AuthService.signUpWithEmail(_email.text, _password.text, _name.text);
-      await AuthService.createProfile(user: user, role: _role, name: _name.text);
+      // Rola's flow: creates the auth user + profile together; the router
+      // keeps this screen open until it finishes.
+      await session.registerWithEmail(
+        email: _email.text.trim(),
+        password: _password.text,
+        name: _name.text.trim(),
+        phone: _phone.text.trim(),
+        role: _role,
+      );
     } catch (e) {
       if (mounted) showSnack(context, AuthService.messageFor(e), error: true);
     } finally {
@@ -546,17 +561,19 @@ class _SignUpScreenState extends State<SignUpScreen> {
               validator: _validateEmail(context),
             ),
             const SizedBox(height: 14),
+            _PhoneField(controller: _phone, enabled: !_busy),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _password,
               obscureText: true,
               decoration: InputDecoration(
                 labelText: context.tr('Password', 'كلمة السر'),
                 prefixIcon: const Icon(Icons.lock_outline),
-                helperText: context.tr('At least 6 characters', '٦ حروف على الأقل'),
+                helperText: context.tr('At least 8 characters and one number', '٨ حروف على الأقل ورقم واحد'),
               ),
-              validator: (v) => (v == null || v.length < 6)
-                  ? context.trRead('At least 6 characters', '٦ حروف على الأقل')
-                  : null,
+              validator: (v) => Validators.isValidPassword(v)
+                  ? null
+                  : context.trRead('Use at least 8 characters and one number', 'استخدمي ٨ حروف على الأقل ورقم واحد'),
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -566,9 +583,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
                 labelText: context.tr('Confirm password', 'تأكيد كلمة السر'),
                 prefixIcon: const Icon(Icons.lock_outline),
               ),
-              validator: (v) => v != _password.text
-                  ? context.trRead("Passwords don't match", 'كلمتين السر مش زي بعض')
-                  : null,
+              validator: (v) => Validators.passwordsMatch(_password.text, v)
+                  ? null
+                  : context.trRead("Passwords don't match", 'كلمتين السر مش زي بعض'),
             ),
             const SizedBox(height: 22),
             FilledButton(
@@ -619,12 +636,14 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
   late final TextEditingController _name = TextEditingController(
     text: context.read<SessionProvider>().firebaseUser?.displayName ?? '',
   );
+  final _phone = TextEditingController();
   final _form = GlobalKey<FormState>();
   bool _busy = false;
 
   @override
   void dispose() {
     _name.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
@@ -653,6 +672,8 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                   ? context.trRead('Enter your name', 'اكتبي اسمك')
                   : null,
             ),
+            const SizedBox(height: 14),
+            _PhoneField(controller: _phone, enabled: !_busy),
             const SizedBox(height: 22),
             FilledButton(
               onPressed: _busy
@@ -661,9 +682,13 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                       if (!_form.currentState!.validate()) return;
                       setState(() => _busy = true);
                       try {
-                        await session.completeProfile(role: _role, name: _name.text);
+                        await session.completeProfile(
+                          role: _role,
+                          name: _name.text.trim(),
+                          phone: _phone.text.trim(),
+                        );
                       } catch (e) {
-                        if (context.mounted) showSnack(context, e.toString(), error: true);
+                        if (context.mounted) showSnack(context, AuthService.messageFor(e), error: true);
                       } finally {
                         if (mounted) setState(() => _busy = false);
                       }
@@ -758,10 +783,33 @@ class RolePicker extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------- shared bits
-FormFieldValidator<String> _validateEmail(BuildContext context) => (v) {
-      final ok = v != null && RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v.trim());
-      return ok ? null : context.trRead('Enter a valid email', 'اكتبي إيميل صحيح');
-    };
+FormFieldValidator<String> _validateEmail(BuildContext context) => (v) =>
+    Validators.isValidEmail(v) ? null : context.trRead('Enter a valid email', 'اكتبي إيميل صحيح');
+
+/// Egyptian mobile number (Rola's validator): 01XXXXXXXXX.
+class _PhoneField extends StatelessWidget {
+  const _PhoneField({required this.controller, required this.enabled});
+  final TextEditingController controller;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+        controller: controller,
+        enabled: enabled,
+        keyboardType: TextInputType.phone,
+        autofillHints: const [AutofillHints.telephoneNumber],
+        maxLength: 11,
+        decoration: InputDecoration(
+          labelText: context.tr('Phone number', 'رقم الموبايل'),
+          hintText: '01XXXXXXXXX',
+          prefixIcon: const Icon(Icons.phone_outlined),
+          counterText: '',
+        ),
+        validator: (v) => Validators.isValidPhone(v)
+            ? null
+            : context.trRead('Enter a valid Egyptian phone number', 'اكتبي رقم موبايل مصري صحيح'),
+      );
+}
 
 /// Form-screen layout of the Gahza design system: a real photo header with an
 /// aubergine fade, the wordmark, a white serif title with one pink italic

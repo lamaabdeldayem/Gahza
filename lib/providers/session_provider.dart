@@ -1,80 +1,405 @@
 // lib/providers/session_provider.dart
-//
-// Who is signed in and with which role (requirement D: Provider for auth).
-// The router listens to this to redirect and guard routes.
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import '../core/artist_onboarding_gate.dart';
 import '../models/app_user.dart';
 import '../services/auth_service.dart';
 import '../services/db.dart';
 import '../services/push_service.dart';
 
-enum SessionStatus { loading, signedOut, needsProfile, ready }
+enum SessionStatus { loading, signedOut, needsProfile, ready, error }
 
 class SessionProvider extends ChangeNotifier {
   SessionProvider() {
-    _authSub = AuthService.authChanges().listen(_onAuth);
+    _listenToAuth();
   }
 
   StreamSubscription<User?>? _authSub;
+
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userSub;
 
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _artistSub;
+
   SessionStatus _status = SessionStatus.loading;
+
+  ArtistOnboardingStatus _artistOnboardingStatus =
+      ArtistOnboardingStatus.loading;
+
   User? _firebaseUser;
   AppUser? _user;
+  String? _errorMessage;
+
+  bool _disposed = false;
+  bool _isRegistering = false;
+  bool _isCompletingProfile = false;
+
+  int _sessionVersion = 0;
+  int _artistWatchVersion = 0;
+
+  // ==========================================
+  // GETTERS
+  // ==========================================
 
   SessionStatus get status => _status;
+
   User? get firebaseUser => _firebaseUser;
+
   AppUser? get user => _user;
+
   String? get uid => _firebaseUser?.uid;
+
   UserRole? get role => _user?.role;
 
-  void _onAuth(User? fbUser) {
-    _userSub?.cancel();
-    _firebaseUser = fbUser;
-    _user = null;
-    if (fbUser == null) {
-      _status = SessionStatus.signedOut;
+  String? get errorMessage {
+    if (_status == SessionStatus.ready &&
+        _artistOnboardingStatus == ArtistOnboardingStatus.error) {
+      return 'Unable to verify your artist profile. '
+          'Please check your connection and try again.';
+    }
+
+    return _errorMessage;
+  }
+
+  bool get isRegistering => _isRegistering;
+
+  bool get isCompletingProfile => _isCompletingProfile;
+
+  bool get isAuthenticated => _firebaseUser != null;
+
+  bool get isReady => _status == SessionStatus.ready;
+
+  ArtistOnboardingStatus get artistOnboardingStatus => _artistOnboardingStatus;
+
+  bool get requiresArtistOnboarding =>
+      role == UserRole.artist &&
+      _artistOnboardingStatus == ArtistOnboardingStatus.incomplete;
+
+  void _notifySafely() {
+    if (!_disposed) {
       notifyListeners();
+    }
+  }
+
+  // ==========================================
+  // ARTIST ONBOARDING LISTENER
+  // ==========================================
+
+  void _stopArtistListener() {
+    _artistWatchVersion++;
+
+    unawaited(_artistSub?.cancel());
+
+    _artistSub = null;
+
+    _artistOnboardingStatus = ArtistOnboardingStatus.loading;
+  }
+
+  void _listenToArtist(String artistUid) {
+    // Avoid creating duplicate subscriptions
+    // when the basic user profile changes.
+    if (_artistSub != null) return;
+
+    final version = ++_artistWatchVersion;
+
+    _artistOnboardingStatus = ArtistOnboardingStatus.loading;
+
+    _artistSub = Db.artists
+        .doc(artistUid)
+        .snapshots(includeMetadataChanges: true)
+        .listen(
+          (doc) {
+            if (_disposed ||
+                version != _artistWatchVersion ||
+                uid != artistUid ||
+                role != UserRole.artist) {
+              return;
+            }
+
+            // Do not mark onboarding as complete
+            // based on an unconfirmed local write.
+            if (doc.metadata.hasPendingWrites) {
+              return;
+            }
+
+            // Wait for a server snapshot before
+            // deciding that onboarding is incomplete.
+            if (doc.metadata.isFromCache) {
+              return;
+            }
+
+            _artistOnboardingStatus = ArtistOnboardingGate.fromProfile(
+              doc.data(),
+            );
+
+            _notifySafely();
+          },
+          onError: (Object error) {
+            if (_disposed ||
+                version != _artistWatchVersion ||
+                uid != artistUid) {
+              return;
+            }
+
+            debugPrint('Artist profile error: $error');
+
+            _artistOnboardingStatus = ArtistOnboardingStatus.error;
+
+            _notifySafely();
+          },
+        );
+  }
+
+  // Called after the onboarding transaction
+  // has successfully completed.
+  void markArtistOnboardingSaved(String artistUid) {
+    if (_disposed || uid != artistUid || role != UserRole.artist) {
       return;
     }
-    _status = SessionStatus.loading;
-    notifyListeners();
-    _userSub = Db.users.doc(fbUser.uid).snapshots().listen(
-      (doc) {
-        final wasReady = _status == SessionStatus.ready;
-        if (doc.exists) {
-          _user = AppUser.fromDoc(doc);
-          _status = SessionStatus.ready;
-          if (!wasReady) PushService.registerUser(fbUser.uid);
-        } else {
-          _user = null;
-          _status = SessionStatus.needsProfile;
-        }
-        notifyListeners();
-      },
-      onError: (Object e) {
-        debugPrint('User doc error: $e');
-        _status = SessionStatus.needsProfile;
-        notifyListeners();
+
+    _artistOnboardingStatus = ArtistOnboardingStatus.completed;
+
+    _notifySafely();
+  }
+
+  // ==========================================
+  // AUTHENTICATION LISTENER
+  // ==========================================
+
+  void _listenToAuth() {
+    unawaited(_authSub?.cancel());
+
+    _authSub = AuthService.authChanges().listen(
+      _onAuth,
+      onError: (Object error) {
+        if (_disposed) return;
+
+        _sessionVersion++;
+
+        unawaited(_userSub?.cancel());
+        _userSub = null;
+
+        _stopArtistListener();
+
+        _user = null;
+        _status = SessionStatus.error;
+
+        _errorMessage = 'Unable to restore your session. Please try again.';
+
+        debugPrint('Authentication error: $error');
+
+        _notifySafely();
       },
     );
   }
 
-  /// Second step of sign-up (or first Google sign-in): pick a role.
+  // ==========================================
+  // HANDLE AUTHENTICATION CHANGES
+  // ==========================================
+
+  void _onAuth(User? fbUser) {
+    if (_disposed) return;
+
+    final version = ++_sessionVersion;
+
+    unawaited(_userSub?.cancel());
+
+    _userSub = null;
+
+    _stopArtistListener();
+
+    _firebaseUser = fbUser;
+    _user = null;
+    _errorMessage = null;
+
+    if (fbUser == null) {
+      _status = SessionStatus.signedOut;
+      _notifySafely();
+      return;
+    }
+
+    _status = SessionStatus.loading;
+    _notifySafely();
+
+    _userSub = Db.users
+        .doc(fbUser.uid)
+        .snapshots(includeMetadataChanges: true)
+        .listen(
+          (doc) {
+            if (_disposed || version != _sessionVersion) {
+              return;
+            }
+
+            final wasReady = _status == SessionStatus.ready;
+
+            _errorMessage = null;
+
+            if (doc.exists) {
+              try {
+                final rawRole = doc.data()?['role'];
+
+                if (!['client', 'artist', 'admin'].contains(rawRole)) {
+                  throw StateError('Invalid user role');
+                }
+
+                _user = AppUser.fromDoc(doc, privateEmail: fbUser.email);
+
+                _status = SessionStatus.ready;
+
+                // Only artists need onboarding.
+                if (_user!.role == UserRole.artist) {
+                  _listenToArtist(fbUser.uid);
+                } else {
+                  _stopArtistListener();
+                }
+
+                if (!wasReady) {
+                  unawaited(PushService.registerUser(fbUser.uid));
+                }
+              } catch (error) {
+                _stopArtistListener();
+
+                _user = null;
+                _status = SessionStatus.error;
+
+                _errorMessage = 'Your profile could not be loaded.';
+
+                debugPrint('Invalid profile: $error');
+              }
+            } else {
+              _stopArtistListener();
+
+              _user = null;
+
+              if (doc.metadata.isFromCache) {
+                _status = SessionStatus.error;
+
+                _errorMessage =
+                    'Unable to verify your profile. '
+                    'Check your connection and try again.';
+              } else {
+                _status = SessionStatus.needsProfile;
+              }
+            }
+
+            _notifySafely();
+          },
+          onError: (Object error) {
+            if (_disposed || version != _sessionVersion) {
+              return;
+            }
+
+            debugPrint('User profile error: $error');
+
+            _stopArtistListener();
+
+            _user = null;
+            _status = SessionStatus.error;
+
+            _errorMessage =
+                'Unable to load your profile. '
+                'Check your connection and try again.';
+
+            _notifySafely();
+          },
+        );
+  }
+
+  // ==========================================
+  // RETRY SESSION
+  // ==========================================
+
+  void retrySession() {
+    if (_disposed) return;
+
+    _sessionVersion++;
+
+    unawaited(_userSub?.cancel());
+
+    _userSub = null;
+
+    _stopArtistListener();
+
+    _status = SessionStatus.loading;
+    _errorMessage = null;
+    _user = null;
+
+    _notifySafely();
+
+    _listenToAuth();
+  }
+
+  // ==========================================
+  // REGISTER WITH EMAIL
+  // ==========================================
+
+  Future<void> registerWithEmail({
+    required String email,
+    required String password,
+    required String name,
+    required String phone,
+    required UserRole role,
+  }) async {
+    if (_isRegistering) return;
+
+    _isRegistering = true;
+    _notifySafely();
+
+    try {
+      final fbUser = await AuthService.signUpWithEmail(email, password, name);
+
+      await AuthService.createProfile(
+        user: fbUser,
+        role: role,
+        name: name,
+        phone: phone,
+      );
+    } finally {
+      _isRegistering = false;
+      _notifySafely();
+    }
+  }
+
+  // ==========================================
+  // COMPLETE PROFILE
+  // ==========================================
+
   Future<void> completeProfile({
     required UserRole role,
     required String name,
     String? phone,
   }) async {
+    if (_isCompletingProfile) return;
+
     final fb = _firebaseUser;
-    if (fb == null) return;
-    await AuthService.createProfile(user: fb, role: role, name: name, phone: phone);
+
+    if (fb == null) {
+      throw StateError('No authenticated user.');
+    }
+
+    _isCompletingProfile = true;
+    _notifySafely();
+
+    try {
+      await AuthService.createProfile(
+        user: fb,
+        role: role,
+        name: name,
+        phone: phone,
+      );
+    } finally {
+      _isCompletingProfile = false;
+      _notifySafely();
+    }
   }
+
+  // ==========================================
+  // UPDATE CURRENT USER PROFILE
+  // ==========================================
 
   Future<void> updateProfile({
     String? name,
@@ -83,32 +408,61 @@ class SessionProvider extends ChangeNotifier {
     String? photoUrl,
   }) async {
     final u = _user;
-    if (u == null) return;
+
+    if (u == null) {
+      throw StateError('No user profile available.');
+    }
+
     await Db.users.doc(u.uid).update({
       'name': ?name,
       'phone': ?phone,
       'city': ?city,
       'photoUrl': ?photoUrl,
     });
-    // keep the public artist profile in sync
-    if (u.role == UserRole.artist && (name != null || photoUrl != null)) {
-      await Db.artists.doc(u.uid).update({
-        'displayName': ?name,
-        'photoUrl': ?photoUrl,
-      });
+
+    // Synchronize the artist's photo.
+    // Do not overwrite the professional business
+    // name with the user's personal name.
+    if (u.role == UserRole.artist && photoUrl != null) {
+      await Db.artists.doc(u.uid).update({'photoUrl': photoUrl});
     }
   }
 
+  // ==========================================
+  // SIGN OUT
+  // ==========================================
+
   Future<void> signOut() async {
     final id = uid;
-    if (id != null) await PushService.unregisterUser(id);
-    await AuthService.signOut();
+
+    try {
+      if (id != null) {
+        await PushService.unregisterUser(
+          id,
+        ).timeout(const Duration(seconds: 5));
+      }
+    } catch (error) {
+      debugPrint('FCM cleanup failed during logout: $error');
+    } finally {
+      await AuthService.signOut();
+    }
   }
+
+  // ==========================================
+  // DISPOSE
+  // ==========================================
 
   @override
   void dispose() {
-    _authSub?.cancel();
-    _userSub?.cancel();
+    _disposed = true;
+
+    _sessionVersion++;
+
+    unawaited(_authSub?.cancel());
+    unawaited(_userSub?.cancel());
+
+    _stopArtistListener();
+
     super.dispose();
   }
 }

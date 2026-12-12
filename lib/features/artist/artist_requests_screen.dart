@@ -19,7 +19,6 @@ import '../../models/booking_flow.dart';
 import '../../providers/session_provider.dart';
 import '../../repositories/booking_repository.dart';
 import '../booking/booking_widgets.dart';
-import '../chat/chats_screen.dart';
 import '../client/artist_widgets.dart';
 
 /// Requests that wait for the artist's answer.
@@ -60,17 +59,7 @@ class _ArtistRequestsScreenState extends State<ArtistRequestsScreen> {
         final all = live.data ?? const <Booking>[];
         final newCount = all.where(needsReply).length;
         return Scaffold(
-          appBar: AppBar(
-            title: Text(context.tr('Requests', 'الطلبات')),
-            actions: [
-              IconButton(
-                tooltip: context.tr('Chats', 'الشات'),
-                onPressed: () => context.push('/artist/chats'),
-                icon: const ChatsBadge(child: Icon(Icons.chat_bubble_outline_rounded)),
-              ),
-              const SizedBox(width: 6),
-            ],
-          ),
+          appBar: AppBar(title: Text(context.tr('Requests', 'الطلبات'))),
           body: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
