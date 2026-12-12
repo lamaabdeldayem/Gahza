@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/privacy/ai_privacy.dart';
 import '../../../models/artist.dart';
@@ -176,6 +177,9 @@ class _LookMatcherScreenState extends State<LookMatcherScreen> {
                 trailing: match.artist.verified
                     ? const Icon(Icons.verified)
                     : null,
+                onTap: () => context.push(
+                  '/artists/${Uri.encodeComponent(match.artist.uid)}',
+                ),
               ),
             ),
           ),

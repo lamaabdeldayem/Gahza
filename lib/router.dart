@@ -17,6 +17,7 @@ import 'features/portfolio/data/portfolio_repository.dart';
 import 'features/portfolio/providers/portfolio_providers.dart';
 import 'features/portfolio/screens/portfolio_screen.dart';
 import 'features/look_matcher/screens/look_matcher_screen.dart';
+import 'features/look_matcher/screens/artist_detail_screen.dart';
 import 'features/booking/screens/booking_brief_screen.dart';
 import 'features/reviews/services/review_summary_screen.dart';
 import 'models/app_user.dart';
@@ -349,7 +350,7 @@ GoRouter buildRouter(SessionProvider session) {
       GoRoute(
         path: '/artists/:id',
         builder: (_, s) =>
-            ComingSoon(title: 'Artist ${s.pathParameters['id']}'),
+            ArtistDetailScreen(artistId: s.pathParameters['id']!),
       ),
       GoRoute(
         path: '/client/look-matcher',

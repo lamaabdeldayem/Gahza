@@ -63,8 +63,8 @@ Do not call it on every profile view. Artist profile reads should use the stored
 The current repository does not contain a completed client review-submission
 screen. The owner of that workflow must invoke the method after the review write
 successfully completes; Part 3 does not replace the review UI or booking-status
-workflow. The existing rating Cloud Function is separate and currently does not
-generate summaries.
+workflow. The trusted review Cloud Function also regenerates the persisted
+summary after the review trigger runs.
 
 The required review hook is:
 
@@ -101,10 +101,10 @@ matcher.rank(
 
 The score is `0.60 * JaccardTags + 0.25 * ratingScore + 0.15 * distanceScore`.
 Distance uses Haversine kilometres and `clamp(1 - km / 50, 0, 1)`. Missing or
-invalid coordinates use the neutral `0.5` distance score. The existing
-`/artists/:id` route is still a `ComingSoon` placeholder; the artist-detail
-owner must replace that route builder before result cards can navigate to a
-real profile.
+invalid coordinates use the neutral `0.5` distance score. The `/artists/:id`
+route is implemented by the Part 3 artist-detail screen. It reads the public
+artist document and portfolio subcollection and displays the stored
+`aiReviewSummary`, style tags, services, rating, and portfolio.
 
 ## Privacy and retention decisions
 
