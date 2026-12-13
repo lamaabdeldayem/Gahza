@@ -703,3 +703,126 @@ test("Chat message cannot contain unexpected fields", async () => {
     )
   );
 });
+
+// ============================================
+// STUDIO PIN PRIVACY
+// ============================================
+
+const { GeoPoint } = require("firebase/firestore");
+
+test("Artist can save a rounded public studio pin", async () => {
+  await assertSucceeds(
+    updateDoc(doc(dbFor("artist1"), "artists", "artist1"), {
+      location: new GeoPoint(30.06, 31.33),
+      baseLocation: new GeoPoint(30.06, 31.33),
+    })
+  );
+});
+
+test("Artist cannot publish the exact studio pin", async () => {
+  await assertFails(
+    updateDoc(doc(dbFor("artist1"), "artists", "artist1"), {
+      location: new GeoPoint(30.061234, 31.331234),
+    })
+  );
+});
+
+test("Artist can keep the exact pin privately", async () => {
+  await assertSucceeds(
+    setDoc(doc(dbFor("artist1"), "artists/artist1/private/studio"), {
+      location: new GeoPoint(30.061234, 31.331234),
+    })
+  );
+  await assertSucceeds(getDoc(doc(dbFor("artist1"), "artists/artist1/private/studio")));
+});
+
+test("Clients cannot read the exact studio pin", async () => {
+  await assertFails(getDoc(doc(dbFor("client1"), "artists/artist1/private/studio")));
+});
+
+test("Client cannot put the studio pin or limit fields on a new booking", async () => {
+  await assertFails(
+    setDoc(doc(dbFor("client1"), "bookings", "sneaky"), {
+      clientId: "client1",
+      artistId: "artist1",
+      status: "requested",
+      artistReplied: true,
+    })
+  );
+});
+
+test("Client cannot copy the studio pin onto a booking", async () => {
+  await assertFails(
+    updateDoc(doc(dbFor("client1"), "bookings", "booking1"), {
+      studioLocation: new GeoPoint(30.061234, 31.331234),
+    })
+  );
+});
+
+// ============================================
+// MESSAGE LIMIT BEFORE THE ARTIST REPLIES
+// ============================================
+
+async function seedPending(id, extra = {}) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "bookings", id), {
+      clientId: "client1",
+      artistId: "artist1",
+      status: "requested",
+      ...extra,
+    });
+  });
+}
+
+function clientMessage(db, bookingId, msgId, count) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, `bookings/${bookingId}/messages/${msgId}`), {
+    senderId: "client1",
+    text: "hi",
+    createdAt: serverTimestamp(),
+  });
+  if (count !== undefined) {
+    batch.update(doc(db, "bookings", bookingId), { clientMsgsBeforeReply: count });
+  }
+  return batch.commit();
+}
+
+test("Client can send up to 3 messages before the artist replies", async () => {
+  await seedPending("limit1", { clientMsgsBeforeReply: 2 });
+  const db = dbFor("client1");
+  await assertSucceeds(clientMessage(db, "limit1", "m3", 3));
+  await assertFails(clientMessage(db, "limit1", "m4", 4));
+});
+
+test("Client message must bump the counter", async () => {
+  await seedPending("limit2");
+  await assertFails(clientMessage(dbFor("client1"), "limit2", "m1"));
+});
+
+test("Client cannot skip or reset the counter", async () => {
+  await seedPending("limit3", { clientMsgsBeforeReply: 3 });
+  await assertFails(
+    updateDoc(doc(dbFor("client1"), "bookings", "limit3"), { clientMsgsBeforeReply: 0 })
+  );
+});
+
+test("Client cannot mark the artist as replied", async () => {
+  await seedPending("limit4", { clientMsgsBeforeReply: 3 });
+  await assertFails(
+    updateDoc(doc(dbFor("client1"), "bookings", "limit4"), { artistReplied: true })
+  );
+});
+
+test("After the artist replies the client can write freely", async () => {
+  await seedPending("limit5", { clientMsgsBeforeReply: 3 });
+  const artist = dbFor("artist1");
+  const batch = writeBatch(artist);
+  batch.set(doc(artist, "bookings/limit5/messages/a1"), {
+    senderId: "artist1",
+    text: "Hello!",
+    createdAt: serverTimestamp(),
+  });
+  batch.update(doc(artist, "bookings", "limit5"), { artistReplied: true });
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(clientMessage(dbFor("client1"), "limit5", "m4"));
+});

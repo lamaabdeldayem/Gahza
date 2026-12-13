@@ -130,6 +130,33 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  Widget _messagesBody(BuildContext context, AsyncSnapshot<List<ChatMessage>> ms, Booking b, String name,
+      bool iAmClient, String uid, DateTime? otherRead) {
+    if (ms.hasError) return ErrorState(error: ms.error!, onRetry: _reload);
+    if (!ms.hasData) return const Center(child: CircularProgressIndicator());
+    final list = [...ms.data!]..sort((a, c) => sentAt(c).compareTo(sentAt(a)));
+    if (list.isEmpty && _uploading == 0) {
+      return _EmptyChat(
+        name: name,
+        iAmClient: iAmClient,
+        closed: chatIsClosed(b),
+        onPick: (s) {
+          _text.text = s;
+          _text.selection = TextSelection.collapsed(offset: s.length);
+          _focus.requestFocus();
+        },
+      );
+    }
+    return _MessageList(
+      messages: list,
+      uid: uid,
+      otherReadAt: otherRead,
+      uploading: _uploading,
+      hasMore: ms.data!.length >= _limit,
+      onLoadMore: () => _reload(more: true),
+    );
+  }
+
   // ----------------------------------------------------------------- build
   @override
   Widget build(BuildContext context) {
@@ -198,42 +225,36 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: StreamBuilder<List<ChatMessage>>(
                       stream: _messages,
                       builder: (context, ms) {
-                        if (ms.hasError) return ErrorState(error: ms.error!, onRetry: _reload);
-                        if (!ms.hasData) return const Center(child: CircularProgressIndicator());
-                        final list = [...ms.data!]..sort((a, c) => sentAt(c).compareTo(sentAt(a)));
-                        if (list.isEmpty && _uploading == 0) {
-                          return _EmptyChat(
-                            name: name,
-                            iAmClient: iAmClient,
-                            closed: chatIsClosed(b),
-                            onPick: (s) {
-                              _text.text = s;
-                              _text.selection = TextSelection.collapsed(offset: s.length);
-                              _focus.requestFocus();
-                            },
+                        final left = iAmClient ? clientMessagesLeft(b) : null;
+                        final Widget bottom;
+                        if (chatIsClosed(b)) {
+                          bottom = _ClosedNote(status: b.status);
+                        } else if (left == 0) {
+                          bottom = _LimitNote(name: name);
+                        } else {
+                          bottom = Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (left != null) _LimitHint(left: left, name: name),
+                              _Composer(
+                                controller: _text,
+                                focus: _focus,
+                                hint: context.tr('Message $name…', 'اكتبي لـ $name…'),
+                                onSend: () => _sendText(b, uid),
+                                onPhoto: () => _sendPhoto(b, uid),
+                              ),
+                            ],
                           );
                         }
-                        return _MessageList(
-                          messages: list,
-                          uid: uid,
-                          otherReadAt: otherRead,
-                          uploading: _uploading,
-                          hasMore: ms.data!.length >= _limit,
-                          onLoadMore: () => _reload(more: true),
+                        return Column(
+                          children: [
+                            Expanded(child: _messagesBody(context, ms, b, name, iAmClient, uid, otherRead)),
+                            bottom,
+                          ],
                         );
                       },
                     ),
                   ),
-                  if (chatIsClosed(b))
-                    _ClosedNote(status: b.status)
-                  else
-                    _Composer(
-                      controller: _text,
-                      focus: _focus,
-                      hint: context.tr('Message $name…', 'اكتبي لـ $name…'),
-                      onSend: () => _sendText(b, uid),
-                      onPhoto: () => _sendPhoto(b, uid),
-                    ),
                 ],
               ),
             ),
@@ -677,6 +698,61 @@ class _ClosedNote extends StatelessWidget {
                     status == BookingStatus.declined
                         ? context.tr('This request was declined, so the chat is read-only.', 'الطلب ده اترفض، فالشات للقراية بس.')
                         : context.tr('This booking was cancelled, so the chat is read-only.', 'الحجز ده اتلغى، فالشات للقراية بس.'),
+                    style: ZType.ui(size: 13, color: ZColors.muted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// Small line above the composer while the client waits for a first reply.
+class _LimitHint extends StatelessWidget {
+  const _LimitHint({required this.left, required this.name});
+  final int left;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        color: ZColors.surface,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Text(
+          context.tr(
+            '$left ${left == 1 ? 'message' : 'messages'} left until $name replies',
+            'فاضل $left رسايل لحد ما $name ترد',
+          ),
+          style: ZType.ui(size: 12, color: ZColors.muted),
+        ),
+      );
+}
+
+/// Shown instead of the composer once the client used up the messages
+/// allowed before the artist's first reply.
+class _LimitNote extends StatelessWidget {
+  const _LimitNote({required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        color: ZColors.surface,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(Icons.hourglass_top_rounded, size: 18, color: ZColors.muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.tr(
+                      "You've sent $kClientMessagesBeforeReply messages. You can write again once $name replies.",
+                      'بعتي $kClientMessagesBeforeReply رسايل. تقدري تكتبي تاني لما $name ترد.',
+                    ),
                     style: ZType.ui(size: 13, color: ZColors.muted),
                   ),
                 ),

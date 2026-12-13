@@ -128,11 +128,14 @@ class _StudioLocationPickerState extends State<StudioLocationPicker> {
 
 /// Small non-interactive map showing one pin (profile previews).
 class PinPreviewMap extends StatelessWidget {
-  const PinPreviewMap({super.key, required this.point, this.height = 150, this.onTap});
+  const PinPreviewMap({super.key, required this.point, this.height = 150, this.onTap, this.directions = false});
 
   final LatLng point;
   final double height;
   final VoidCallback? onTap;
+
+  /// Shows Google's "open in Maps / directions" buttons (Android).
+  final bool directions;
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +149,7 @@ class PinPreviewMap extends StatelessWidget {
               initialCameraPosition: CameraPosition(target: point, zoom: 15),
               liteModeEnabled: true,
               zoomControlsEnabled: false,
-              mapToolbarEnabled: false,
+              mapToolbarEnabled: directions,
               myLocationButtonEnabled: false,
               scrollGesturesEnabled: false,
               zoomGesturesEnabled: false,

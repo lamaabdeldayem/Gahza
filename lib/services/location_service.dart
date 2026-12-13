@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../core/constants.dart';
 import '../models/artist.dart';
 
 class LocationService {
@@ -77,6 +78,22 @@ class LocationService {
     final here = from ?? current.value;
     if (here == null || artist.lat == null || artist.lng == null) return null;
     return Geolocator.distanceBetween(here.latitude, here.longitude, artist.lat!, artist.lng!) / 1000;
+  }
+
+  /// The named area closest to a point (e.g. "Nasr City"), or null when
+  /// nothing is within [maxKm]. Shows where a studio roughly is without
+  /// revealing the exact pin.
+  static String? nearestArea(double lat, double lng, {double maxKm = 25}) {
+    String? best;
+    var bestKm = maxKm;
+    for (final e in Areas.centers.entries) {
+      final km = Geolocator.distanceBetween(lat, lng, e.value.$1, e.value.$2) / 1000;
+      if (km < bestKm) {
+        bestKm = km;
+        best = e.key;
+      }
+    }
+    return best;
   }
 
   /// "800 m" / "3.2 km" / "24 km".

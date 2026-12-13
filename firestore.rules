@@ -156,8 +156,28 @@ service cloud.firestore {
     match /artists/{artistId} {
       allow read: if signedIn();
 
+      // The public studio pin must be rounded to 2 decimals (about 1 km).
+      // The exact pin lives in artists/{id}/private/studio.
+      function roundedDeg(x) {
+        return math.abs(x * 100 - math.round(x * 100)) < 0.000001;
+      }
+
+      function roundedPin(field) {
+        return request.resource.data.get(field, null) == null
+          || (
+            request.resource.data[field] is latlng
+            && roundedDeg(request.resource.data[field].latitude())
+            && roundedDeg(request.resource.data[field].longitude())
+          );
+      }
+
+      function publicPinOk() {
+        return roundedPin('location') && roundedPin('baseLocation');
+      }
+
       allow create: if isOwner(artistId)
         && isArtistAfter()
+        && publicPinOk()
         && request.resource.data.get(
           'verified', false
         ) == false
@@ -180,6 +200,7 @@ service cloud.firestore {
       allow update: if (
           isOwner(artistId)
           && isArtist()
+          && publicPinOk()
           && unchanged([
             'uid',
             'createdAt',
@@ -204,6 +225,12 @@ service cloud.firestore {
         );
 
       allow delete: if false;
+
+      // Exact studio pin: only the artist. Clients get it on a confirmed
+      // booking (copied there by the onBookingUpdated function).
+      match /private/{docId} {
+        allow read, write: if isOwner(artistId) && isArtist();
+      }
 
       match /portfolio/{photoId} {
         allow read: if signedIn();
@@ -260,6 +287,11 @@ service cloud.firestore {
         && request.resource.data.clientId == uid()
         && request.resource.data.artistId is string
         && request.resource.data.status == 'requested'
+        && !request.resource.data.keys().hasAny([
+          'studioLocation',
+          'artistReplied',
+          'clientMsgsBeforeReply'
+        ])
         && exists(
           /databases/$(database)/documents/artists/$(request.resource.data.artistId)
         );
@@ -285,8 +317,28 @@ service cloud.firestore {
           && changed().hasOnly([
             'lastMessage',
             'lastMessageAt',
-            'chatRead'
+            'chatRead',
+            'clientMsgsBeforeReply',
+            'artistReplied'
           ])
+
+          // Message-limit bookkeeping: the client can only count up by
+          // one, the artist can only mark that they replied.
+          && (
+            !changed().hasAny(['clientMsgsBeforeReply'])
+            || (
+              isClientOf(resource.data)
+              && request.resource.data.clientMsgsBeforeReply
+                == resource.data.get('clientMsgsBeforeReply', 0) + 1
+            )
+          )
+          && (
+            !changed().hasAny(['artistReplied'])
+            || (
+              isArtistOf(resource.data)
+              && request.resource.data.artistReplied == true
+            )
+          )
 
           && request.resource.data.get('chatRead', {})
             .diff(resource.data.get('chatRead', {}))
@@ -455,12 +507,34 @@ service cloud.firestore {
       || isArtistOf(booking())
       || isAdmin();
 
+    function bookingAfter() {
+      return getAfter(
+        /databases/$(database)/documents/bookings/$(bookingId)
+      ).data;
+    }
+
+    // Anti-harassment: on a new request, before the artist has written,
+    // the client may send 3 messages. Each one must bump the booking's
+    // counter in the same batch.
+    function withinClientLimit() {
+      return !isClientOf(booking())
+        || booking().status != 'requested'
+        || booking().get('artistReplied', false) == true
+        || (
+          booking().get('clientMsgsBeforeReply', 0) < 3
+          && bookingAfter().get('clientMsgsBeforeReply', 0)
+            == booking().get('clientMsgsBeforeReply', 0) + 1
+        );
+    }
+
     allow create: if (
         isClientOf(booking())
         || isArtistOf(booking())
       )
 
       && request.resource.data.senderId == uid()
+
+      && withinClientLimit()
 
       && request.resource.data.keys().hasOnly([
         'senderId',

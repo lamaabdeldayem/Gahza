@@ -4,11 +4,14 @@
 // Live artists come from a StreamProvider (requirement D); search, occasion,
 // area and price filters live in a Provider; the "Your occasion" card streams
 // the client's next booking. Skeleton / empty / error states (requirement A).
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../services/local_store.dart';
 import '../../services/location_service.dart';
 import 'nearby_map_screen.dart';
 import '../../core/constants.dart';
@@ -84,16 +87,10 @@ class _HomeView extends StatelessWidget {
                 const _Header(),
                 const SizedBox(height: 15),
                 const _SearchRow(),
-                if (!filtering) ...[
-                  const SizedBox(height: 15),
-                  _OccasionCard(bookings: bookings),
-                ],
+                if (!filtering) _OccasionCard(bookings: bookings),
                 const SizedBox(height: 15),
-                const _OccasionChips(),
-                if (!filtering) ...[
-                  const SizedBox(height: 15),
-                  const _AiMatchCard(),
-                ],
+                const _CategoryChips(),
+                if (!filtering) const _AiMatchCard(),
                 const SizedBox(height: 20),
                 _ArtistsSection(onRetry: onRetry),
               ],
@@ -215,7 +212,7 @@ class _SearchRow extends StatelessWidget {
                 builder: (_) => _FilterSheet(filters: filters),
               ),
               style: IconButton.styleFrom(
-                backgroundColor: ZColors.isDark ? ZColors.aubergine : ZColors.ink,
+                backgroundColor: ZColors.rosewood,
                 foregroundColor: Colors.white,
                 fixedSize: const Size(50, 50),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -246,8 +243,33 @@ class _FilterSheet extends StatefulWidget {
 
 class _FilterSheetState extends State<_FilterSheet> {
   static const _anyPrice = 10000.0;
-  late String? _area = widget.filters.area;
+  static const _any = '';
+  static const _near = '__near_me__';
+  late String _place = widget.filters.nearMe ? _near : (widget.filters.area ?? _any);
+  late String? _occasion = widget.filters.occasionId;
   late double _price = widget.filters.maxPrice ?? _anyPrice;
+  bool _locating = false;
+
+  /// "Near me" needs the device location; ask for it when picked.
+  Future<void> _pickPlace(String? v) async {
+    final value = v ?? _any;
+    setState(() => _place = value);
+    if (value != _near || LocationService.current.value != null) return;
+    setState(() => _locating = true);
+    final p = await LocationService.requestAndRefresh();
+    if (!mounted) return;
+    setState(() {
+      _locating = false;
+      if (p == null) _place = _any;
+    });
+    if (p == null) {
+      showSnack(
+        context,
+        context.trRead('Allow location to find artists near you.', 'اسمحي بالموقع عشان نلاقي أرتستات قريبة منك.'),
+        error: true,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -263,21 +285,51 @@ class _FilterSheetState extends State<_FilterSheet> {
             const SizedBox(height: 16),
             Text(context.tr('Area', 'المنطقة'), style: ZType.ui(size: 14, weight: FontWeight.w700)),
             const SizedBox(height: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 180),
-              child: SingleChildScrollView(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final a in Areas.all)
-                      PillChoice(
-                        label: a,
-                        selected: _area == a,
-                        onTap: () => setState(() => _area = _area == a ? null : a),
-                      ),
-                  ],
+            DropdownButtonFormField<String>(
+              initialValue: _place,
+              isExpanded: true,
+              menuMaxHeight: 360,
+              borderRadius: BorderRadius.circular(16),
+              decoration: InputDecoration(
+                prefixIcon: _locating
+                    ? const Padding(
+                        padding: EdgeInsets.all(14),
+                        child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                      )
+                    : Icon(_place == _near ? Icons.near_me_rounded : Icons.place_outlined, size: 20),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              ),
+              items: [
+                DropdownMenuItem(value: _any, child: Text(context.tr('Any area', 'أي منطقة'))),
+                DropdownMenuItem(
+                  value: _near,
+                  child: Text(
+                    context.tr('Near me (${DiscoverFilters.nearMeKm.round()} km)',
+                        'قريب مني (${DiscoverFilters.nearMeKm.round()} كم)'),
+                    style: ZType.ui(size: 14, weight: FontWeight.w700, color: ZColors.rosewood),
+                  ),
                 ),
+                for (final a in Areas.all) DropdownMenuItem(value: a, child: Text(a)),
+              ],
+              onChanged: _locating ? null : _pickPlace,
+            ),
+            const SizedBox(height: 18),
+            Text(context.tr('Occasion', 'المناسبة'), style: ZType.ui(size: 14, weight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: OccasionType.all.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, i) {
+                  final o = OccasionType.all[i];
+                  return PillChoice(
+                    label: o.label(context.isAr),
+                    selected: _occasion == o.id,
+                    onTap: () => setState(() => _occasion = _occasion == o.id ? null : o.id),
+                  );
+                },
               ),
             ),
             const SizedBox(height: 18),
@@ -305,7 +357,8 @@ class _FilterSheetState extends State<_FilterSheet> {
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => setState(() {
-                      _area = null;
+                      _place = _any;
+                      _occasion = null;
                       _price = _anyPrice;
                     }),
                     child: Text(context.tr('Reset', 'إعادة')),
@@ -315,9 +368,13 @@ class _FilterSheetState extends State<_FilterSheet> {
                 Expanded(
                   flex: 2,
                   child: FilledButton(
-                    onPressed: () {
+                    onPressed: _locating
+                        ? null
+                        : () {
                       widget.filters.setSheetFilters(
-                        area: _area,
+                        area: _place == _any || _place == _near ? null : _place,
+                        nearMe: _place == _near,
+                        occasionId: _occasion,
                         maxPrice: _price >= _anyPrice ? null : _price,
                       );
                       Navigator.of(context).pop();
@@ -334,6 +391,33 @@ class _FilterSheetState extends State<_FilterSheet> {
   }
 }
 
+// ------------------------------------------------------ dismissable cards
+/// Home cards the client closed, kept on this device.
+class _HomeCards {
+  static const occasionKey = 'homeOccasionCardClosed';
+  static const aiKey = 'homeAiCardClosed';
+
+  static ValueListenable<Box<dynamic>> listen(String key) => LocalStore.settings.listenable(keys: [key]);
+  static Object? get(String key) => LocalStore.settings.get(key);
+  static Future<void> set(String key, Object value) => LocalStore.settings.put(key, value);
+}
+
+class _CloseButton extends StatelessWidget {
+  const _CloseButton({required this.onTap, required this.color});
+  final VoidCallback onTap;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: context.tr('Hide', 'إخفاء'),
+        onPressed: onTap,
+        visualDensity: VisualDensity.compact,
+        iconSize: 18,
+        style: IconButton.styleFrom(minimumSize: const Size(32, 32), padding: EdgeInsets.zero),
+        icon: Icon(Icons.close_rounded, color: color),
+      );
+}
+
 // ---------------------------------------------------------- occasion card
 class _OccasionCard extends StatelessWidget {
   const _OccasionCard({required this.bookings});
@@ -341,33 +425,74 @@ class _OccasionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<Booking>>(
+    return ValueListenableBuilder<Box<dynamic>>(
+      valueListenable: _HomeCards.listen(_HomeCards.occasionKey),
+      builder: (context, _, _) => StreamBuilder<List<Booking>>(
       stream: bookings,
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
-          return const Skeleton(height: 104, radius: 22);
+          return const Padding(padding: EdgeInsets.only(top: 15), child: Skeleton(height: 104, radius: 22));
         }
         final today = DateUtils.dateOnly(DateTime.now());
         final upcoming = (snap.data ?? const <Booking>[])
-            .where((b) => b.status.isActive && !DateUtils.dateOnly(b.date).isBefore(today))
+            // Only bookings the artist accepted and the client confirmed;
+            // a request that is still pending isn't an occasion yet.
+            .where((b) =>
+                b.status.step >= 0 &&
+                b.status != BookingStatus.completed &&
+                !DateUtils.dateOnly(b.date).isBefore(today))
             .toList()
           ..sort((a, b) => a.date.compareTo(b.date));
         final next = upcoming.isEmpty ? null : upcoming.first;
+        // Requests still waiting on the artist (or on the client's answer).
+        final waiting = (snap.data ?? const <Booking>[])
+            .where((b) =>
+                (b.status == BookingStatus.requested ||
+                    b.status == BookingStatus.offered ||
+                    b.status == BookingStatus.countered) &&
+                !DateUtils.dateOnly(b.date).isBefore(today))
+            .toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
+        final pending = waiting.isEmpty ? null : waiting.first;
+        final open = next ?? pending;
         final arabic = context.isAr;
+
+        // Closing hides the card for what it shows now; a new booking or a
+        // status change brings it back.
+        final signature = next != null
+            ? 'next:${next.id}'
+            : pending != null
+                ? 'pending:${pending.id}:${pending.status.value}'
+                : 'none';
+        if (_HomeCards.get(_HomeCards.occasionKey) == signature) return const SizedBox.shrink();
 
         final String title;
         final String subtitle;
         final Widget badge;
+        final String label;
         if (next == null) {
+          label = context.tr('YOUR OCCASION', 'مناسبتك');
           title = context.tr('Plan your occasion', 'خططي لمناسبتك');
-          subtitle = context.tr('Pick an artist below and send your first request.',
-              'اختاري أرتست تحت وابعتي أول طلب.');
+          final who = pending == null || pending.artistName.isEmpty
+              ? context.tr('the artist', 'الأرتست')
+              : pending.artistName;
+          subtitle = pending == null
+              ? context.tr('Pick an artist below and send your first request.', 'اختاري أرتست تحت وابعتي أول طلب.')
+              : pending.status == BookingStatus.offered
+                  ? context.tr('$who sent you an offer. Tap to review it.', '$who بعتتلك عرض. دوسي عشان تشوفيه.')
+                  : context.tr('Waiting for $who to accept your request.', 'مستنيين $who توافق على طلبك.');
           badge = const Icon(Icons.auto_awesome, color: ZColors.pinkLight, size: 28);
         } else {
           final days = DateUtils.dateOnly(next.date).difference(today).inDays;
           final people = next.people.length;
-          title = OccasionType.byId(next.occasionType).label(arabic);
+          label = context.tr('UPCOMING OCCASION', 'مناسبتك الجاية');
+          title = days == 0
+              ? context.tr('Today', 'النهارده')
+              : days == 1
+                  ? context.tr('Tomorrow', 'بكرة')
+                  : context.tr('In $days days', 'بعد $days أيام');
           subtitle = [
+            if (next.occasionType != 'other') OccasionType.byId(next.occasionType).label(arabic),
             DateFormat('EEE, d MMM').format(next.date),
             context.tr('$people ${people == 1 ? 'person' : 'people'}', '$people أشخاص'),
             if (next.artistName.isNotEmpty) next.artistName,
@@ -375,20 +500,20 @@ class _OccasionCard extends StatelessWidget {
           badge = Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(days == 0 ? '✦' : '$days', style: ZType.display(size: 30, color: Colors.white)),
-              Text(days == 0 ? context.tr('TODAY', 'النهارده') : context.tr('DAYS', 'يوم'),
+              Text(DateFormat('d').format(next.date), style: ZType.display(size: 30, color: Colors.white)),
+              Text(DateFormat('MMM').format(next.date).toUpperCase(),
                   style: ZType.ui(size: 10, weight: FontWeight.w600, color: const Color(0xFFDCCFDD))
                       .copyWith(letterSpacing: 0.6)),
             ],
           );
         }
 
-        return Material(
+        final card = Material(
           color: ZColors.aubergine,
           borderRadius: BorderRadius.circular(22),
           child: InkWell(
             borderRadius: BorderRadius.circular(22),
-            onTap: next == null ? null : () => context.push('/booking/${next.id}'),
+            onTap: open == null ? null : () => context.push('/booking/${open.id}'),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
               child: Row(
@@ -397,7 +522,7 @@ class _OccasionCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(context.tr('YOUR OCCASION', 'مناسبتك'),
+                        Text(label,
                             style: ZType.ui(size: 11, weight: FontWeight.w700, color: ZColors.pinkLight)
                                 .copyWith(letterSpacing: 1.4)),
                         const SizedBox(height: 6),
@@ -423,42 +548,108 @@ class _OccasionCard extends StatelessWidget {
             ),
           ),
         );
+        return Padding(
+          padding: const EdgeInsets.only(top: 15),
+          child: Stack(
+            children: [
+              card,
+              PositionedDirectional(
+                top: 2,
+                end: 2,
+                child: _CloseButton(
+                  color: ZColors.pinkLight,
+                  onTap: () => _HomeCards.set(_HomeCards.occasionKey, signature),
+                ),
+              ),
+            ],
+          ),
+        );
       },
+    ),
     );
   }
 }
 
-// ----------------------------------------------------------- occasion chips
-class _OccasionChips extends StatelessWidget {
-  const _OccasionChips();
+// ----------------------------------------------------------- category chips
+/// Makeup / hair at the top of Home. The occasion moved into the filter sheet.
+class _CategoryChips extends StatelessWidget {
+  const _CategoryChips();
 
   @override
   Widget build(BuildContext context) {
-    final filters = context.watch<DiscoverFilters>();
-    final arabic = context.isAr;
+    final selected = context.select<DiscoverFilters, ServiceCategory?>((f) => f.category);
+    final filters = context.read<DiscoverFilters>();
+    final options = [
+      (ServiceCategory.makeup, context.tr('Makeup artists', 'ميكب أرتست'), Icons.brush_outlined),
+      (ServiceCategory.hair, context.tr('Hairstylists', 'كوافيرات'), Icons.content_cut_rounded),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(context.tr("What's the occasion?", 'إيه المناسبة؟'),
+        Text(context.tr('What are you looking for?', 'بتدوري على إيه؟'),
             style: ZType.ui(size: 15, weight: FontWeight.w700)),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: OccasionType.all.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, i) {
-              final o = OccasionType.all[i];
-              return PillChoice(
-                label: o.label(arabic),
-                selected: filters.occasionId == o.id,
-                onTap: () => filters.toggleOccasion(o.id),
-              );
-            },
-          ),
+        Row(
+          children: [
+            for (final (c, label, icon) in options) ...[
+              if (c != options.first.$1) const SizedBox(width: 10),
+              Expanded(
+                child: _CategoryChip(
+                  label: label,
+                  icon: icon,
+                  selected: selected == c,
+                  onTap: () => filters.toggleCategory(c),
+                ),
+              ),
+            ],
+          ],
         ),
       ],
+    );
+  }
+}
+
+class _CategoryChip extends StatelessWidget {
+  const _CategoryChip({required this.label, required this.icon, required this.selected, required this.onTap});
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final fg = selected ? Colors.white : t.colorScheme.onSurface;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? ZColors.rosewood : t.colorScheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: selected ? BorderSide.none : BorderSide(color: t.colorScheme.outlineVariant),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: selected ? Colors.white : ZColors.rosewood),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ZType.ui(size: 13.5, weight: FontWeight.w600, color: fg)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -469,6 +660,31 @@ class _AiMatchCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<Box<dynamic>>(
+      valueListenable: _HomeCards.listen(_HomeCards.aiKey),
+      builder: (context, _, _) {
+        if (_HomeCards.get(_HomeCards.aiKey) == true) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 15),
+          child: Stack(
+            children: [
+              _card(context),
+              PositionedDirectional(
+                top: 2,
+                end: 2,
+                child: _CloseButton(
+                  color: ZColors.muted,
+                  onTap: () => _HomeCards.set(_HomeCards.aiKey, true),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _card(BuildContext context) {
     return Material(
       color: ZColors.blush,
       borderRadius: BorderRadius.circular(22),
@@ -574,7 +790,7 @@ class _ArtistsSection extends StatelessWidget {
                   child: EmptyState(
                     icon: Icons.search_off_rounded,
                     title: context.tr('No artists match', 'مفيش أرتستات مطابقة'),
-                    message: context.tr('Try another search, area or price.', 'جربي بحث أو منطقة أو سعر تاني.'),
+                    message: context.tr('Try another search, area, occasion or price.', 'جربي بحث أو منطقة أو مناسبة أو سعر تاني.'),
                   ),
                 )
               else

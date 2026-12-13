@@ -1,7 +1,8 @@
 // lib/features/client/nearby_map_screen.dart
 //
-// Map of artists' studio pins around the client. The client's own position
-// (blue dot) comes from the device and is never saved anywhere.
+// Map of artists' studio pins around the client. Pins are rounded to about
+// 1 km so the exact studio is only shown on a confirmed booking. The client's
+// own position (blue dot) comes from the device and is never saved anywhere.
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -60,9 +61,9 @@ class _NearbyMapScreenState extends State<NearbyMapScreen> {
       points.addAll(near
           .where((a) => (LocationService.distanceKm(a) ?? double.infinity) < 60)
           .take(3)
-          .map((a) => LatLng(a.lat!, a.lng!)));
+          .map(approxStudio));
     } else {
-      points.addAll(_pinned.map((a) => LatLng(a.lat!, a.lng!)));
+      points.addAll(_pinned.map(approxStudio));
     }
     if (points.length == 1) {
       await map.animateCamera(CameraUpdate.newLatLngZoom(points.first, 12.5));
@@ -119,7 +120,7 @@ class _NearbyMapScreenState extends State<NearbyMapScreen> {
             for (final a in pinned)
               Marker(
                 markerId: MarkerId(a.uid),
-                position: LatLng(a.lat!, a.lng!),
+                position: approxStudio(a),
                 icon: BitmapDescriptor.defaultMarkerWithHue(
                   _selected?.uid == a.uid ? BitmapDescriptor.hueViolet : BitmapDescriptor.hueRose,
                 ),
@@ -201,6 +202,11 @@ class _Note extends StatelessWidget {
         child: Text(text, style: ZType.ui(size: 13, color: ZColors.muted)),
       );
 }
+
+/// The studio pin rounded to 2 decimals (about 1 km): enough to see who is
+/// close, not enough to find the door.
+LatLng approxStudio(ArtistProfile a) =>
+    LatLng((a.lat! * 100).roundToDouble() / 100, (a.lng! * 100).roundToDouble() / 100);
 
 /// Opens the map (client-only route).
 void openNearbyMap(BuildContext context) => context.push('/client/nearby');

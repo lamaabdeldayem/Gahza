@@ -104,6 +104,28 @@ class Areas {
     '6th of October', 'Shorouk', 'Rehab', 'Madinaty', 'Haram',
     'Alexandria', 'North Coast',
   ];
+
+  /// Rough centre of each area (lat, lng). Used to name the general area of
+  /// an artist's studio without showing the exact pin before a booking.
+  static const centers = <String, (double, double)>{
+    'Maadi': (29.9602, 31.2569),
+    'Nasr City': (30.0566, 31.3301),
+    'Heliopolis': (30.0911, 31.3225),
+    'New Cairo': (30.0300, 31.4700),
+    'Fifth Settlement': (30.0084, 31.4285),
+    'Zamalek': (30.0609, 31.2197),
+    'Downtown': (30.0478, 31.2400),
+    'Mohandessin': (30.0566, 31.2003),
+    'Dokki': (30.0384, 31.2109),
+    'Sheikh Zayed': (30.0444, 30.9800),
+    '6th of October': (29.9381, 30.9138),
+    'Shorouk': (30.1290, 31.6100),
+    'Rehab': (30.0600, 31.4920),
+    'Madinaty': (30.1070, 31.6380),
+    'Haram': (29.9930, 31.1600),
+    'Alexandria': (31.2001, 29.9187),
+    'North Coast': (30.9500, 28.8000),
+  };
 }
 
 class AppConst {

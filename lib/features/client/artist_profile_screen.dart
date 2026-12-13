@@ -8,9 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
-import '../artist/studio_location_picker.dart' show PinPreviewMap;
 import '../../core/constants.dart';
 import '../../core/format.dart';
 import '../../core/l10n.dart';
@@ -22,6 +20,7 @@ import '../../models/artist.dart';
 import '../../models/review.dart';
 import '../../providers/session_provider.dart';
 import '../../repositories/artist_repository.dart';
+import '../../services/location_service.dart';
 import 'artist_widgets.dart';
 
 class ArtistProfileScreen extends StatefulWidget {
@@ -656,7 +655,8 @@ class _PriceBar extends StatelessWidget {
   }
 }
 
-/// Where the artist receives clients (their pinned studio, not live location).
+/// Where the artist receives clients: only the general area and distance.
+/// The exact pin is shown on the booking once it is confirmed.
 class _StudioMap extends StatelessWidget {
   const _StudioMap({required this.artist});
   final ArtistProfile artist;
@@ -664,24 +664,41 @@ class _StudioMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final area = LocationService.nearestArea(artist.lat!, artist.lng!);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(Icons.storefront_outlined, size: 17, color: ZColors.rosewoodDark),
-            const SizedBox(width: 6),
-            Text(context.tr('Studio', 'الاستوديو'), style: ZType.ui(size: 14, weight: FontWeight.w700)),
-            const Spacer(),
-            DistanceLabel(artist: artist, size: 12.5),
-          ],
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(Icons.storefront_outlined, size: 17, color: ZColors.rosewoodDark),
         ),
-        const SizedBox(height: 8),
-        PinPreviewMap(point: LatLng(artist.lat!, artist.lng!), height: 140),
-        const SizedBox(height: 6),
-        Text(
-          context.tr('You can visit the studio, or book a home visit.', 'تقدري تروحي الاستوديو، أو تحجزي زيارة في البيت.'),
-          style: ZType.ui(size: 12, color: t.hintColor),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      area == null
+                          ? context.tr('Has a studio', 'عندها استوديو')
+                          : context.tr('Studio in $area', 'استوديو في $area'),
+                      style: ZType.ui(size: 13.5, weight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  DistanceLabel(artist: artist, size: 12.5),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                context.tr('Exact location is shared once your booking is confirmed.',
+                    'العنوان بالظبط بيظهر بعد تأكيد الحجز.'),
+                style: ZType.ui(size: 12, color: t.hintColor),
+              ),
+            ],
+          ),
         ),
       ],
     );

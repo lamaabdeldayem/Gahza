@@ -80,6 +80,11 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
       }
 
       final doc = await Db.artists.doc(uid).get();
+      // Exact studio pin (owner-only); the public doc holds a rounded one.
+      GeoPoint? exact;
+      try {
+        exact = (await Db.studio(uid).get()).data()?['location'] as GeoPoint?;
+      } catch (_) {}
 
       if (!mounted) return;
 
@@ -104,7 +109,9 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
             profile.services.map((service) => MapEntry(service.id, service)),
           );
 
-        if (profile.lat != null && profile.lng != null) {
+        if (exact != null) {
+          _location = exact;
+        } else if (profile.lat != null && profile.lng != null) {
           _location = GeoPoint(profile.lat!, profile.lng!);
         }
       } else {
@@ -210,18 +217,24 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
         'travelRadiusKm': double.parse(_radius.text.trim()),
         'travelFee': double.tryParse(_travelFee.text.trim()) ?? 0,
         'services': _services.values.map((service) => service.toMap()).toList(),
-        'location': _location,
-        'baseLocation': _location,
+        'location': ArtistProfile.publicPin(_location!.latitude, _location!.longitude),
+        'baseLocation': ArtistProfile.publicPin(_location!.latitude, _location!.longitude),
         'onboardingCompleted': true,
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
       final ref = Db.artists.doc(uid);
+      final studioRef = Db.studio(uid);
 
       // Preserve existing profile information.
       // Only supply default fields if no document exists.
       await Db.fs.runTransaction((transaction) async {
         final doc = await transaction.get(ref);
+
+        transaction.set(studioRef, {
+          'location': _location,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
 
         if (doc.exists) {
           transaction.update(ref, data);
