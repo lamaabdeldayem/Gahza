@@ -37,6 +37,13 @@
             {
               "client_id": "645664025035-o14bvcrhv8rd92r0qfj68m7o6nmpe3nv.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "645664025035-5vn9jrt8dgk1u9fkurc9su81hr2bc1ro.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.zaffa.zaffa"
+              }
             }
           ]
         }

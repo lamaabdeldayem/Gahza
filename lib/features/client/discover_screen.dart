@@ -9,8 +9,11 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../services/location_service.dart';
+import 'nearby_map_screen.dart';
 import '../../core/constants.dart';
 import '../../core/format.dart';
+import '../../core/gahza_ui.dart';
 import '../../core/l10n.dart';
 import '../../core/live_data.dart';
 import '../../core/theme.dart';
@@ -37,6 +40,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   /// The client's bookings, for the "Your occasion" card. Created once.
   late final Stream<List<Booking>> _bookings =
       BookingRepository.watchClientBookings(context.read<SessionProvider>().uid ?? '');
+
+  @override
+  void initState() {
+    super.initState();
+    // Device location for "Near you" (only if already allowed; no prompt here).
+    LocationService.refresh();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -149,7 +159,7 @@ class _Header extends StatelessWidget {
               alignment: Alignment.center,
               decoration: const BoxDecoration(color: ZColors.aubergine, shape: BoxShape.circle),
               child: Text(first.isEmpty ? '?' : first[0].toUpperCase(),
-                  style: ZType.display(size: 20, color: ZColors.blush)),
+                  style: ZType.display(size: 20, color: ZColors.blushOnDark)),
             ),
           ),
         ),
@@ -205,7 +215,7 @@ class _SearchRow extends StatelessWidget {
                 builder: (_) => _FilterSheet(filters: filters),
               ),
               style: IconButton.styleFrom(
-                backgroundColor: ZColors.ink,
+                backgroundColor: ZColors.isDark ? ZColors.aubergine : ZColors.ink,
                 foregroundColor: Colors.white,
                 fixedSize: const Size(50, 50),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -481,7 +491,7 @@ class _AiMatchCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.auto_awesome, size: 14, color: ZColors.rosewoodDark),
+                        Icon(Icons.auto_awesome, size: 14, color: ZColors.rosewoodDark),
                         const SizedBox(width: 6),
                         Text(context.tr('AI LOOK MATCHER', 'مطابقة اللوك بالذكاء الاصطناعي'),
                             style: ZType.ui(size: 11, weight: FontWeight.w700, color: ZColors.rosewoodDark)
@@ -495,12 +505,12 @@ class _AiMatchCard extends StatelessWidget {
                     Text(
                       context.tr("Upload any photo — we'll find artists who've done it before.",
                           'ارفعي أي صورة — وهنلاقيلك أرتستات عملوا زيها قبل كده.'),
-                      style: ZType.ui(size: 12.5, color: const Color(0xFF5E5460)).copyWith(height: 1.4),
+                      style: ZType.ui(size: 12.5, color: ZColors.muted).copyWith(height: 1.4),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: ZColors.ink),
+              Icon(Icons.chevron_right, color: ZColors.ink),
             ],
           ),
         ),
@@ -587,10 +597,12 @@ class _ArtistsSection extends StatelessWidget {
         }
 
         final top = all.take(8).toList();
-        final carouselHeight = 158 + MediaQuery.textScalerOf(context).scale(56);
+        final carouselHeight = 158 + MediaQuery.textScalerOf(context).scale(74);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _NearYou(all: all, carouselHeight: carouselHeight),
+            const SizedBox(height: 22),
             Text(context.tr('Top artists', 'أحسن الأرتستات'), style: title),
             const SizedBox(height: 12),
             SizedBox(
@@ -610,5 +622,116 @@ class _ArtistsSection extends StatelessWidget {
           ],
         );
     }
+  }
+}
+
+// ---------------------------------------------------------------- near you
+/// Artists sorted by distance from this device, with a link to the map.
+/// Without location, a card that asks for it.
+class _NearYou extends StatefulWidget {
+  const _NearYou({required this.all, required this.carouselHeight});
+  final List<ArtistProfile> all;
+  final double carouselHeight;
+
+  @override
+  State<_NearYou> createState() => _NearYouState();
+}
+
+class _NearYouState extends State<_NearYou> {
+  bool _asking = false;
+
+  Future<void> _turnOn() async {
+    setState(() => _asking = true);
+    final p = await LocationService.requestAndRefresh();
+    if (!mounted) return;
+    setState(() => _asking = false);
+    if (p == null) {
+      showSnack(
+        context,
+        context.trRead('Location is off. You can turn it on in your phone settings.',
+            'الموقع مقفول. تقدري تفتحيه من إعدادات الموبايل.'),
+        error: true,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = ZType.ui(size: 15, weight: FontWeight.w700);
+    return ValueListenableBuilder(
+      valueListenable: LocationService.current,
+      builder: (context, here, _) {
+        final header = Row(
+          children: [
+            Expanded(child: Text(context.tr('Near you', 'قريبين منك'), style: title)),
+            TextButton.icon(
+              onPressed: () => openNearbyMap(context),
+              icon: const Icon(Icons.map_outlined, size: 18),
+              label: Text(context.tr('Map', 'الخريطة')),
+            ),
+          ],
+        );
+
+        if (here == null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              const SizedBox(height: 6),
+              GahzaCard(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
+                      child: Icon(Icons.near_me_outlined, color: ZColors.rosewoodDark),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        context.tr('Turn on location to see which artists are closest to you.',
+                            'افتحي الموقع عشان تشوفي أقرب الأرتستات ليكي.'),
+                        style: ZType.ui(size: 13, color: ZColors.muted).copyWith(height: 1.4),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _asking ? null : _turnOn,
+                      style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                      child: Text(context.tr('Turn on', 'افتحي')),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+
+        final near = widget.all.where((a) => LocationService.distanceKm(a, here) != null).toList()
+          ..sort((a, b) => LocationService.distanceKm(a, here)!.compareTo(LocationService.distanceKm(b, here)!));
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            const SizedBox(height: 6),
+            if (near.isEmpty)
+              Text(context.tr('No artists have pinned their studio yet.', 'لسه مفيش أرتستات حددوا مكان الاستوديو.'),
+                  style: ZType.ui(size: 13, color: ZColors.muted))
+            else
+              SizedBox(
+                height: widget.carouselHeight,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: near.length.clamp(0, 10),
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (_, i) => TopArtistCard(artist: near[i]),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 }

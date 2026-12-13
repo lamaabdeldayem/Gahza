@@ -255,15 +255,15 @@ class _BookingStrip extends StatelessWidget {
     final b = booking;
     final occasion = OccasionType.byId(b.occasionType).label(context.isAr);
     return Material(
-      color: Colors.white,
+      color: ZColors.surface,
       child: InkWell(
         onTap: () => context.push('/booking/${b.id}'),
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: ZColors.line))),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: ZColors.line))),
           child: Row(
             children: [
-              const Icon(Icons.event_outlined, size: 18, color: ZColors.rosewoodDark),
+              Icon(Icons.event_outlined, size: 18, color: ZColors.rosewoodDark),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -275,7 +275,7 @@ class _BookingStrip extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               StatusPill(status: b.status, by: by),
-              const Icon(Icons.chevron_right_rounded, color: ZColors.muted),
+              Icon(Icons.chevron_right_rounded, color: ZColors.muted),
             ],
           ),
         ),
@@ -422,7 +422,7 @@ class _Bubble extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: mine ? ZColors.rosewood : Colors.white,
+                color: mine ? ZColors.rosewood : ZColors.surface,
                 borderRadius: shape,
                 border: mine ? null : Border.all(color: ZColors.line),
               ),
@@ -441,7 +441,7 @@ class _Bubble extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (m.pending) ...[
-                  const Icon(Icons.schedule_rounded, size: 12, color: ZColors.muted),
+                  Icon(Icons.schedule_rounded, size: 12, color: ZColors.muted),
                   const SizedBox(width: 3),
                   Text(context.tr('Sending…', 'بيتبعت…'), style: ZType.ui(size: 11, color: ZColors.muted)),
                 ] else ...[
@@ -527,7 +527,7 @@ class _EmptyChat extends StatelessWidget {
             Container(
               width: 64,
               height: 64,
-              decoration: const BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
               child: const Icon(Icons.chat_bubble_outline_rounded, color: ZColors.rosewood, size: 28),
             ),
             const SizedBox(height: 14),
@@ -555,8 +555,8 @@ class _EmptyChat extends StatelessWidget {
                     ActionChip(
                       label: Text(s),
                       onPressed: () => onPick(s),
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(color: ZColors.line),
+                      backgroundColor: ZColors.surface,
+                      side: BorderSide(color: ZColors.line),
                       labelStyle: ZType.ui(size: 13, weight: FontWeight.w600),
                     ),
                 ],
@@ -588,8 +588,8 @@ class _Composer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: ZColors.surface,
         border: Border(top: BorderSide(color: ZColors.line)),
       ),
       child: SafeArea(
@@ -602,7 +602,7 @@ class _Composer extends StatelessWidget {
               IconButton(
                 tooltip: context.tr('Send a photo', 'ابعتي صورة'),
                 onPressed: onPhoto,
-                icon: const Icon(Icons.add_photo_alternate_outlined, color: ZColors.rosewoodDark),
+                icon: Icon(Icons.add_photo_alternate_outlined, color: ZColors.rosewoodDark),
               ),
               Expanded(
                 child: TextField(
@@ -625,7 +625,7 @@ class _Composer extends StatelessWidget {
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
                     enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: ZColors.line)),
+                        borderRadius: BorderRadius.circular(24), borderSide: BorderSide(color: ZColors.line)),
                     focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: ZColors.rosewood)),
                   ),
@@ -663,14 +663,14 @@ class _ClosedNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
-        color: Colors.white,
+        color: ZColors.surface,
         child: SafeArea(
           top: false,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                const Icon(Icons.lock_outline_rounded, size: 18, color: ZColors.muted),
+                Icon(Icons.lock_outline_rounded, size: 18, color: ZColors.muted),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(

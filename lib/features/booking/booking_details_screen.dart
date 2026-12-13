@@ -296,7 +296,7 @@ class _PartyCard extends StatelessWidget {
               smallSize: 9,
               backgroundColor: ZColors.rosewood,
               isLabelVisible: b.hasUnreadFor(context.select<SessionProvider, String?>((s) => s.uid)),
-              child: const Icon(Icons.chat_bubble_outline, size: 19, color: ZColors.rosewoodDark),
+              child: Icon(Icons.chat_bubble_outline, size: 19, color: ZColors.rosewoodDark),
             ),
           ),
         ],
@@ -419,7 +419,7 @@ class _ActionCard extends StatelessWidget {
             const SizedBox(height: 14),
             FilledButton(
               onPressed: busy ? null : onAccept,
-              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.ink),
+              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.inkOnLight),
               child: Text(context.tr('Accept & pay ${egp(BookingFlow.deposit(b.total))} deposit',
                   'وافقي وادفعي ${egp(BookingFlow.deposit(b.total))} عربون')),
             ),
@@ -441,7 +441,7 @@ class _ActionCard extends StatelessWidget {
             const SizedBox(height: 14),
             FilledButton(
               onPressed: onReply,
-              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.ink),
+              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.inkOnLight),
               child: Text(b.status == BookingStatus.countered
                   ? context.tr('Answer the counter-offer', 'ردي على العرض')
                   : context.tr('Reply to request', 'ردي على الطلب')),

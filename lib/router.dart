@@ -22,6 +22,8 @@ import 'features/client/booking/booking_request_screen.dart';
 import 'features/client/bookings/my_bookings_screen.dart';
 import 'features/client/discover_screen.dart';
 import 'features/client/favorites_screen.dart';
+import 'features/client/nearby_map_screen.dart';
+import 'features/common/permissions_screen.dart';
 import 'features/common/profile_screen.dart';
 import 'features/common/session_error_screen.dart';
 import 'features/common/shell.dart';
@@ -77,6 +79,11 @@ GoRouter buildRouter(SessionProvider session) {
           final role = session.role!;
           final home = AppRoutes.homeFor(role);
 
+          // Explain permissions once per device before anything asks for them.
+          if (!PermissionsPrimer.seen) {
+            return loc == AppRoutes.permissions ? null : AppRoutes.permissions;
+          }
+
           // Mandatory artist onboarding.
           if (role == UserRole.artist) {
             final onboardingStatus = session.artistOnboardingStatus;
@@ -101,6 +108,7 @@ GoRouter buildRouter(SessionProvider session) {
           // on authentication or startup screens.
           if (loc == AppRoutes.splash ||
               loc == AppRoutes.chooseRole ||
+              loc == AppRoutes.permissions ||
               loc == AppRoutes.sessionError ||
               AppRoutes.authRoutes.contains(loc)) {
             return home;
@@ -127,6 +135,12 @@ GoRouter buildRouter(SessionProvider session) {
       ),
 
       GoRoute(
+        path: AppRoutes.permissions,
+        name: 'permissions',
+        builder: (_, _) => const PermissionsScreen(),
+      ),
+
+      GoRoute(
         path: AppRoutes.sessionError,
         name: 'sessionError',
         builder: (_, _) => SessionErrorScreen(session: session),
@@ -144,18 +158,22 @@ GoRouter buildRouter(SessionProvider session) {
       GoRoute(
         path: AppRoutes.login,
         name: 'login',
-        builder: (_, _) => const SignInScreen(),
+        builder: (_, state) =>
+            SignInScreen(initialEmail: state.uri.queryParameters['email']),
       ),
 
       GoRoute(
         path: AppRoutes.register,
         name: 'register',
-        // /sign-up?role=artist preselects "I'm an artist" (from Welcome).
-        builder: (_, state) => SignUpScreen(
-          initialRole: state.uri.queryParameters['role'] == 'artist'
-              ? UserRole.artist
-              : UserRole.client,
-        ),
+        // /sign-up?role=client|artist comes from Welcome, where the role was
+        // already picked, so the sign-up form doesn't ask again.
+        builder: (_, state) {
+          final role = state.uri.queryParameters['role'];
+          return SignUpScreen(
+            initialRole: role == 'artist' ? UserRole.artist : UserRole.client,
+            roleChosen: role == 'artist' || role == 'client',
+          );
+        },
       ),
 
       GoRoute(
@@ -264,6 +282,12 @@ GoRouter buildRouter(SessionProvider session) {
       GoRoute(path: '/client/home', redirect: (_, _) => AppRoutes.clientHome),
 
       GoRoute(path: '/client/match', redirect: (_, _) => AppRoutes.match),
+
+      // Map of artists near the client (client-only: starts with /client/).
+      GoRoute(
+        path: '/client/nearby',
+        builder: (_, _) => const NearbyMapScreen(),
+      ),
 
       GoRoute(
         path: AppRoutes.clientFavorites,

@@ -2,10 +2,11 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import 'studio_location_picker.dart';
 import '../../core/constants.dart';
 import '../../core/format.dart';
 import '../../core/gahza_ui.dart';
@@ -126,58 +127,20 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
   // GPS BASE LOCATION
   // ==========================================
 
+  /// Opens the map so the artist pins where clients can visit them.
   Future<void> _getLocation() async {
     if (_locating || _saving) return;
-
     setState(() => _locating = true);
-
     try {
-      final enabled = await Geolocator.isLocationServiceEnabled();
-
-      if (!enabled) {
-        throw ArgumentError('Please enable location services.');
-      }
-
-      var permission = await Geolocator.checkPermission();
-
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-
-      if (permission == LocationPermission.deniedForever) {
-        throw ArgumentError('Enable location permission in app settings.');
-      }
-
-      if (permission != LocationPermission.whileInUse &&
-          permission != LocationPermission.always) {
-        throw ArgumentError('Location permission is required.');
-      }
-
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 20),
-        ),
-      );
-
-      if (!mounted) return;
-
-      setState(() {
-        _location = GeoPoint(position.latitude, position.longitude);
-      });
-
-      showSnack(
+      final picked = await StudioLocationPicker.open(
         context,
-        context.trRead('Base location selected.', 'تم تحديد الموقع.'),
+        initial: _location == null ? null : LatLng(_location!.latitude, _location!.longitude),
       );
-    } catch (e) {
-      if (mounted) {
-        showSnack(context, AuthService.messageFor(e), error: true);
+      if (picked != null && mounted) {
+        setState(() => _location = GeoPoint(picked.latitude, picked.longitude));
       }
     } finally {
-      if (mounted) {
-        setState(() => _locating = false);
-      }
+      if (mounted) setState(() => _locating = false);
     }
   }
 
@@ -226,7 +189,7 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
     }
 
     if (_location == null) {
-      showSnack(context, context.trRead('Please set your base location.', 'حددي مكانك الأساسي.'), error: true);
+      showSnack(context, context.trRead('Pin where clients can visit you on the map.', 'حددي مكان الاستوديو على الخريطة.'), error: true);
       return;
     }
 
@@ -324,7 +287,7 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: ZColors.porcelain,
         body: Center(child: CircularProgressIndicator()),
       );
@@ -365,17 +328,13 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
                             'Clients see this on your profile and use it to book you. You can change it any time.',
                             'العملاء بيشوفوا ده في صفحتك وبيحجزوا على أساسه. تقدري تغيريه في أي وقت.',
                           ),
-                          onBack: requiresOnboarding || _saving
+                          // During required setup, back leaves the account (signs out
+                          // to Welcome); the router won't let an unfinished artist in.
+                          onBack: _saving
                               ? null
-                              : () => context.canPop() ? context.pop() : context.go('/artist/profile'),
-                          actions: [
-                            if (requiresOnboarding)
-                              HeaderIconButton(
-                                icon: Icons.logout_rounded,
-                                tooltip: context.tr('Sign out', 'تسجيل خروج'),
-                                onTap: _saving ? null : _signOut,
-                              ),
-                          ],
+                              : requiresOnboarding
+                                  ? _signOut
+                                  : () => context.canPop() ? context.pop() : context.go('/artist/profile'),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -615,12 +574,12 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
                 IconButton(
                   tooltip: context.tr('Edit', 'تعديل'),
                   onPressed: _saving ? null : () => _editService(template),
-                  icon: const Icon(Icons.edit_outlined, size: 19, color: ZColors.rosewoodDark),
+                  icon: Icon(Icons.edit_outlined, size: 19, color: ZColors.rosewoodDark),
                 ),
                 IconButton(
                   tooltip: context.tr('Remove', 'شيلي'),
                   onPressed: _saving ? null : () => setState(() => _services.remove(template.id)),
-                  icon: const Icon(Icons.close_rounded, size: 19, color: ZColors.muted),
+                  icon: Icon(Icons.close_rounded, size: 19, color: ZColors.muted),
                 ),
               ] else
                 Padding(
@@ -628,7 +587,7 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: ZColors.surface,
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(color: ZColors.lineStrong),
                     ),
@@ -654,47 +613,32 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            GahzaLabel(context.tr('Base location', 'مكانك الأساسي'), icon: Icons.place_outlined),
+            GahzaLabel(context.tr('Where clients visit you', 'العملاء يزوروكي فين'), icon: Icons.place_outlined),
             Text(
-              context.tr('Used to estimate travel distance. Use your studio, not your private home.',
-                  'بنستخدمه نحسب المسافة. استخدمي مكان الاستوديو مش بيتك.'),
+              context.tr(
+                  'Pin your studio or salon on the map. Clients nearby see this spot and how far it is. It is not your live location.',
+                  'حددي الاستوديو على الخريطة. العملاء القريبين بيشوفوا المكان ده وبعده قد إيه. ده مش مكانك اللحظي.'),
               style: ZType.ui(size: 13, color: ZColors.muted),
             ),
             const SizedBox(height: 12),
-            if (_location != null)
-              Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(color: ZColors.successBg, borderRadius: BorderRadius.circular(14)),
-                child: Row(
-                  children: [
-                    const Icon(Icons.check_circle_rounded, size: 18, color: ZColors.success),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${context.tr('Location saved', 'المكان اتحفظ')} · '
-                        '${_location!.latitude.toStringAsFixed(4)}, ${_location!.longitude.toStringAsFixed(4)}',
-                        style: ZType.ui(size: 13, weight: FontWeight.w600, color: ZColors.success),
-                      ),
-                    ),
-                  ],
-                ),
+            if (_location != null) ...[
+              PinPreviewMap(
+                point: LatLng(_location!.latitude, _location!.longitude),
+                onTap: _saving ? null : _getLocation,
               ),
+              const SizedBox(height: 10),
+            ],
             OutlinedButton.icon(
               onPressed: _saving || _locating ? null : _getLocation,
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
-                side: const BorderSide(color: ZColors.lineStrong),
+                side: BorderSide(color: ZColors.lineStrong),
                 foregroundColor: ZColors.ink,
               ),
-              icon: _locating
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.my_location_rounded, size: 19),
-              label: Text(_locating
-                  ? context.tr('Getting location…', 'بنحدد المكان…')
-                  : _location == null
-                      ? context.tr('Use my current location', 'استخدمي مكاني الحالي')
-                      : context.tr('Update location', 'حدّثي المكان')),
+              icon: const Icon(Icons.map_outlined, size: 19),
+              label: Text(_location == null
+                  ? context.tr('Set on map', 'حدديه على الخريطة')
+                  : context.tr('Change on map', 'غيّريه على الخريطة')),
             ),
           ],
         ),

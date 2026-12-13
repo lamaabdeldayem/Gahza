@@ -8,6 +8,9 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
+
+import '../artist/studio_location_picker.dart' show PinPreviewMap;
 import '../../core/constants.dart';
 import '../../core/format.dart';
 import '../../core/l10n.dart';
@@ -155,6 +158,10 @@ class _ArtistPageState extends State<_ArtistPage> {
                                         style: ZType.ui(size: 13.5, color: t.colorScheme.onSurface)
                                             .copyWith(height: 1.5)),
                                   ],
+                                  if (artist.lat != null && artist.lng != null) ...[
+                                    const SizedBox(height: 13),
+                                    _StudioMap(artist: artist),
+                                  ],
                                   const SizedBox(height: 13),
                                   _Tabs(value: _tab, onChanged: (v) => setState(() => _tab = v)),
                                   const SizedBox(height: 13),
@@ -271,6 +278,7 @@ class _NameRow extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(details, style: ZType.ui(size: 12.5, color: t.hintColor)),
+              DistanceLabel(artist: artist, size: 12.5),
             ],
           ),
         ),
@@ -334,7 +342,7 @@ class _AiSummary extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 1),
             child: Icon(Icons.auto_awesome, size: 18, color: ZColors.rosewoodDark),
           ),
@@ -644,6 +652,38 @@ class _PriceBar extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Where the artist receives clients (their pinned studio, not live location).
+class _StudioMap extends StatelessWidget {
+  const _StudioMap({required this.artist});
+  final ArtistProfile artist;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.storefront_outlined, size: 17, color: ZColors.rosewoodDark),
+            const SizedBox(width: 6),
+            Text(context.tr('Studio', 'الاستوديو'), style: ZType.ui(size: 14, weight: FontWeight.w700)),
+            const Spacer(),
+            DistanceLabel(artist: artist, size: 12.5),
+          ],
+        ),
+        const SizedBox(height: 8),
+        PinPreviewMap(point: LatLng(artist.lat!, artist.lng!), height: 140),
+        const SizedBox(height: 6),
+        Text(
+          context.tr('You can visit the studio, or book a home visit.', 'تقدري تروحي الاستوديو، أو تحجزي زيارة في البيت.'),
+          style: ZType.ui(size: 12, color: t.hintColor),
+        ),
+      ],
     );
   }
 }

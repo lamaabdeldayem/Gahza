@@ -111,7 +111,7 @@ class _DepositSheetState extends State<_DepositSheet> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Icon(Icons.info_outline, size: 16, color: ZColors.rosewoodDark),
+                    Icon(Icons.info_outline, size: 16, color: ZColors.rosewoodDark),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(

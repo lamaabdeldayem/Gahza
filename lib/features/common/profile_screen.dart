@@ -35,7 +35,7 @@ class ProfileScreen extends StatelessWidget {
     final user = session.user;
 
     if (user == null) {
-      return const Scaffold(backgroundColor: ZColors.porcelain, body: SkeletonList());
+      return Scaffold(backgroundColor: ZColors.porcelain, body: SkeletonList());
     }
 
     final roleLabel = switch (user.role) {
