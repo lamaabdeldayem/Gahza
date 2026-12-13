@@ -289,8 +289,18 @@ GoRouter buildRouter(SessionProvider session) {
       // clients can open it.
       GoRoute(
         path: '/client/book/:artistId',
-        builder: (_, state) =>
-            BookingRequestScreen(artistId: state.pathParameters['artistId']!),
+        builder: (_, state) {
+          final encoded = state.uri.queryParameters['referenceTags'] ?? '';
+          final tags = encoded
+              .split(',')
+              .map(Uri.decodeComponent)
+              .where((tag) => tag.trim().isNotEmpty)
+              .toList();
+          return BookingRequestScreen(
+            artistId: state.pathParameters['artistId']!,
+            initialReferenceTags: tags,
+          );
+        },
       ),
 
       // Temporary Part 3 test access; production workflows use the routes

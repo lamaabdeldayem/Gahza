@@ -19,8 +19,10 @@ class BookingDraft {
     List<OccasionPerson>? people,
     this.notes = '',
     this.referencePhotoUrl,
+    List<String>? referenceTags,
     this.savedAt,
-  }) : people = people ?? [];
+  }) : people = people ?? [],
+       referenceTags = [...?referenceTags];
 
   String? occasionType;
 
@@ -36,6 +38,7 @@ class BookingDraft {
   List<OccasionPerson> people;
   String notes;
   String? referencePhotoUrl;
+  List<String> referenceTags;
   DateTime? savedAt;
 
   bool get isEmpty =>
@@ -98,6 +101,7 @@ class BookingDraft {
         'people': people.map((p) => p.toMap()).toList(),
         'notes': notes,
         'referencePhotoUrl': referencePhotoUrl,
+        'referenceTags': referenceTags,
         'savedAt': DateTime.now().toIso8601String(),
       };
 
@@ -114,6 +118,7 @@ class BookingDraft {
           .toList(),
       notes: (m['notes'] as String?) ?? '',
       referencePhotoUrl: m['referencePhotoUrl'] as String?,
+      referenceTags: List<String>.from(m['referenceTags'] ?? const []),
       savedAt: parse(m['savedAt']),
     );
   }

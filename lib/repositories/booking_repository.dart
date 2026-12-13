@@ -11,19 +11,22 @@ import '../models/booking.dart';
 import '../models/booking_flow.dart';
 import '../services/db.dart';
 import '../features/booking/data/booking_brief.dart';
+import '../core/constants.dart';
 
 class BookingRepository {
   BookingRepository._();
 
   /// The client's bookings, newest occasion first.
-  static Stream<List<Booking>> watchClientBookings(String clientId) => Db.bookings
+  static Stream<List<Booking>> watchClientBookings(String clientId) => Db
+      .bookings
       .where('clientId', isEqualTo: clientId)
       .orderBy('date', descending: true)
       .snapshots()
       .map((snap) => snap.docs.map(Booking.fromDoc).toList());
 
   /// Requests and bookings sent to an artist, newest occasion first.
-  static Stream<List<Booking>> watchArtistBookings(String artistId) => Db.bookings
+  static Stream<List<Booking>> watchArtistBookings(String artistId) => Db
+      .bookings
       .where('artistId', isEqualTo: artistId)
       .orderBy('date', descending: true)
       .snapshots()
@@ -56,6 +59,7 @@ class BookingRepository {
     required double travelFee,
     String notes = '',
     String? referencePhotoUrl,
+    List<String> referenceTags = const [],
   }) async {
     final ref = Db.bookings.doc();
     await ref.set({
@@ -74,7 +78,7 @@ class BookingRepository {
       'artistName': artistName,
       'artistPhotoUrl': artistPhotoUrl,
       'referencePhotoUrl': referencePhotoUrl,
-      'styleTags': <String>[], // filled by the AI later (Part 3)
+      'styleTags': StyleTags.validateTags(referenceTags),
       'notes': notes.trim(),
       'brief': null, // AI booking brief (Part 3)
       'aiBrief': null, // Structured AI booking brief (Part 3)
@@ -117,7 +121,9 @@ class BookingRepository {
     Map<String, Object?> extra = const {},
   ]) {
     if (!BookingFlow.canTransition(b.status, to, by)) {
-      throw StateError('A ${by.name} can\'t move a booking from ${b.status.value} to ${to.value}.');
+      throw StateError(
+        'A ${by.name} can\'t move a booking from ${b.status.value} to ${to.value}.',
+      );
     }
     return Db.bookings.doc(b.id).update({
       'status': to.value,
@@ -127,7 +133,8 @@ class BookingRepository {
     });
   }
 
-  static Map<String, dynamic> _offer(String by, double amount, String? note) => Offer(
+  static Map<String, dynamic> _offer(String by, double amount, String? note) =>
+      Offer(
         by: by,
         amount: amount,
         at: DateTime.now(),
@@ -137,10 +144,12 @@ class BookingRepository {
   // ------------------------------------------------------------ client side
 
   /// Accept the artist's offer and pay the (simulated) deposit.
-  static Future<void> confirmWithDeposit(Booking b) => _move(b, BookingStatus.confirmed, BookingActor.client, {
-        'depositPaid': true,
-        'depositAmount': BookingFlow.deposit(b.total),
-      });
+  static Future<void> confirmWithDeposit(Booking b) => _move(
+    b,
+    BookingStatus.confirmed,
+    BookingActor.client,
+    {'depositPaid': true, 'depositAmount': BookingFlow.deposit(b.total)},
+  );
 
   /// Suggest another TOTAL (travel included); the artist answers with a new
   /// offer or declines.
@@ -150,10 +159,12 @@ class BookingRepository {
         'offers': FieldValue.arrayUnion([_offer('client', total, note)]),
       });
 
-  static Future<void> cancel(Booking b, {String? reason}) =>
-      _move(b, BookingStatus.cancelled, BookingActor.client, {
-        'cancelReason': (reason ?? '').trim().isEmpty ? null : reason!.trim(),
-      });
+  static Future<void> cancel(Booking b, {String? reason}) => _move(
+    b,
+    BookingStatus.cancelled,
+    BookingActor.client,
+    {'cancelReason': (reason ?? '').trim().isEmpty ? null : reason!.trim()},
+  );
 
   // ------------------------------------------------------------ artist side
   // Used by the debug panel on the booking screen; Part 4 (artist requests)
@@ -164,7 +175,9 @@ class BookingRepository {
   static Future<void> sendOffer(Booking b, double total, {String? note}) {
     final price = total - b.travelFee;
     if (price <= 0) {
-      throw ArgumentError('The total must be more than the travel fee (${b.travelFee.round()}).');
+      throw ArgumentError(
+        'The total must be more than the travel fee (${b.travelFee.round()}).',
+      );
     }
     return _move(b, BookingStatus.offered, BookingActor.artist, {
       'price': price,
@@ -172,17 +185,22 @@ class BookingRepository {
     });
   }
 
-  static Future<void> decline(Booking b, {String? reason}) =>
-      _move(b, BookingStatus.declined, BookingActor.artist, {
-        'declineReason': (reason ?? '').trim().isEmpty ? null : reason!.trim(),
-      });
+  static Future<void> decline(Booking b, {String? reason}) => _move(
+    b,
+    BookingStatus.declined,
+    BookingActor.artist,
+    {'declineReason': (reason ?? '').trim().isEmpty ? null : reason!.trim()},
+  );
 
-  static Future<void> markOnTheWay(Booking b) => _move(b, BookingStatus.onTheWay, BookingActor.artist);
+  static Future<void> markOnTheWay(Booking b) =>
+      _move(b, BookingStatus.onTheWay, BookingActor.artist);
 
   /// Part 5 calls this after scanning the client's QR code.
-  static Future<void> markArrived(Booking b) => _move(b, BookingStatus.arrived, BookingActor.artist);
+  static Future<void> markArrived(Booking b) =>
+      _move(b, BookingStatus.arrived, BookingActor.artist);
 
-  static Future<void> markCompleted(Booking b) => _move(b, BookingStatus.completed, BookingActor.artist);
+  static Future<void> markCompleted(Booking b) =>
+      _move(b, BookingStatus.completed, BookingActor.artist);
 
   /// Random secret shown as a QR code on the client's phone on the day.
   static String _checkInCode() {

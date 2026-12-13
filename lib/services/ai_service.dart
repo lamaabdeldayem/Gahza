@@ -6,23 +6,24 @@ import 'package:flutter/foundation.dart';
 
 import '../core/constants.dart';
 import 'ai_prompts.dart';
+import 'ai_firebase_app.dart';
 
 class AIService {
   static const requestTimeout = Duration(seconds: 30);
   static const fallbackMessage = 'AI unavailable \u2014 continue without it';
-  static const modelName = 'gemini-2.5-flash';
+  static const modelName = 'gemini-3.5-flash-lite';
 
-  GenerativeModel _model({Schema? schema}) => _createModel(schema: schema);
+  GenerativeModel _model(FirebaseApp app, {Schema? schema}) =>
+      _createModel(app, schema: schema);
 
-  GenerativeModel _createModel({Schema? schema}) {
+  GenerativeModel _createModel(FirebaseApp app, {Schema? schema}) {
     if (kDebugMode) {
-      final app = Firebase.app();
       debugPrint(
         '[Gemini] creating model=$modelName project=${app.options.projectId} '
         'app=${app.options.appId} structured=${schema != null}',
       );
     }
-    return FirebaseAI.googleAI().generativeModel(
+    return FirebaseAI.googleAI(app: app).generativeModel(
       model: modelName,
       generationConfig: schema == null
           ? null
@@ -37,10 +38,15 @@ class AIService {
     Object? last;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
+        final app = await AiFirebaseApp.initialize();
+        if (app == null) {
+          throw StateError('Secondary Firebase AI app is unavailable');
+        }
         if (kDebugMode) {
           debugPrint('[Gemini] request attempt=${attempt + 1}/2');
         }
         final result = await _model(
+          app,
           schema: schema,
         ).generateContent(content).timeout(requestTimeout);
         final text = result.text;

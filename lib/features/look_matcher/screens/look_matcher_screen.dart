@@ -26,6 +26,7 @@ class _LookMatcherScreenState extends State<LookMatcherScreen> {
   final _ai = AIService();
   final _matcher = const LookMatcher();
   List<ArtistMatch> _matches = [];
+  List<String> _referenceTags = [];
   Uint8List? _image;
   String? _description;
   List<String> _occasions = [];
@@ -115,6 +116,7 @@ class _LookMatcherScreenState extends State<LookMatcherScreen> {
           clientLat: clientLocation.lat,
           clientLng: clientLocation.lng,
         );
+        _referenceTags = tags;
         _error = result == null ? AIService.fallbackMessage : null;
       });
     } catch (error) {
@@ -201,9 +203,14 @@ class _LookMatcherScreenState extends State<LookMatcherScreen> {
                 trailing: match.artist.verified
                     ? const Icon(Icons.verified)
                     : null,
-                onTap: () => context.push(
-                  '/artists/${Uri.encodeComponent(match.artist.uid)}',
-                ),
+                onTap: () {
+                  final query = _referenceTags.isEmpty
+                      ? ''
+                      : '?referenceTags=${Uri.encodeQueryComponent(_referenceTags.join(','))}';
+                  context.push(
+                    '/artist/${Uri.encodeComponent(match.artist.uid)}$query',
+                  );
+                },
               ),
             ),
           ),

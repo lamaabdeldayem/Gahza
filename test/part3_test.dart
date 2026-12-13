@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zaffa/core/constants.dart';
 import 'package:zaffa/features/booking/data/booking_brief.dart';
 import 'package:zaffa/features/booking/services/booking_brief_service.dart';
+import 'package:zaffa/features/client/booking/booking_draft.dart';
 import 'package:zaffa/features/look_matcher/data/look_matcher_models.dart';
 import 'package:zaffa/models/artist.dart';
 import 'package:zaffa/services/ai_service.dart';
@@ -103,5 +104,27 @@ void main() {
       suggestedMax: 1200,
     );
     expect(brief.toMap()['tags'], ['soft glam']);
+  });
+
+  test('booking brief prompt includes preparation and reference look data', () {
+    final prompt = BookingBriefService.composePrompt(
+      occasion: 'wedding',
+      peopleCount: 2,
+      services: const ['bridal_makeup'],
+      referenceTags: const ['soft glam'],
+      notes: 'Natural finish',
+      preparationDetails: 'bride: bridal_makeup at 15:00',
+      referencePhotoAttached: true,
+    );
+    expect(prompt, contains('Preparation details: bride: bridal_makeup at 15:00'));
+    expect(prompt, contains('Reference look tags: soft glam'));
+    expect(prompt, contains('Reference look photo attached: true'));
+    expect(prompt, contains('Client notes: Natural finish'));
+  });
+
+  test('booking draft preserves Look Matcher reference tags', () {
+    final draft = BookingDraft(referenceTags: const ['soft glam']);
+    final restored = BookingDraft.fromMap(draft.toMap());
+    expect(restored.referenceTags, ['soft glam']);
   });
 }

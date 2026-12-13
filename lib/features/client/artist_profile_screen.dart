@@ -22,8 +22,9 @@ import '../../repositories/artist_repository.dart';
 import 'artist_widgets.dart';
 
 class ArtistProfileScreen extends StatefulWidget {
-  const ArtistProfileScreen({super.key, required this.artistId});
+  const ArtistProfileScreen({super.key, required this.artistId, this.referenceTags = const []});
   final String artistId;
+  final List<String> referenceTags;
 
   @override
   State<ArtistProfileScreen> createState() => _ArtistProfileScreenState();
@@ -39,14 +40,18 @@ class _ArtistProfileScreenState extends State<ArtistProfileScreen> {
       create: (_) => ArtistRepository.watchArtist(widget.artistId).asLive(),
       initialData: const LiveData.loading(),
       catchError: (_, error) => LiveData.failed(error),
-      child: _ArtistProfileView(onRetry: () => setState(() => _attempt++)),
+      child: _ArtistProfileView(
+        onRetry: () => setState(() => _attempt++),
+        referenceTags: widget.referenceTags,
+      ),
     );
   }
 }
 
 class _ArtistProfileView extends StatelessWidget {
-  const _ArtistProfileView({required this.onRetry});
+  const _ArtistProfileView({required this.onRetry, required this.referenceTags});
   final VoidCallback onRetry;
+  final List<String> referenceTags;
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +83,7 @@ class _ArtistProfileView extends StatelessWidget {
             ),
           );
         }
-        return _ArtistPage(artist: artist);
+        return _ArtistPage(artist: artist, referenceTags: referenceTags);
     }
   }
 }
@@ -86,8 +91,9 @@ class _ArtistProfileView extends StatelessWidget {
 enum _Tab { portfolio, services, reviews }
 
 class _ArtistPage extends StatefulWidget {
-  const _ArtistPage({required this.artist});
+  const _ArtistPage({required this.artist, required this.referenceTags});
   final ArtistProfile artist;
+  final List<String> referenceTags;
 
   @override
   State<_ArtistPage> createState() => _ArtistPageState();
@@ -107,7 +113,9 @@ class _ArtistPageState extends State<_ArtistPage> {
     final isClient = context.select<SessionProvider, bool>((s) => s.role == UserRole.client);
 
     return Scaffold(
-      bottomNavigationBar: isClient ? _PriceBar(artist: artist) : null,
+      bottomNavigationBar: isClient
+          ? _PriceBar(artist: artist, referenceTags: widget.referenceTags)
+          : null,
       body: StreamBuilder<List<PortfolioItem>>(
         stream: _portfolio,
         builder: (context, snap) {
@@ -606,8 +614,9 @@ class _ReviewsList extends StatelessWidget {
 
 /// White bottom bar: starting price + "Request booking" (design).
 class _PriceBar extends StatelessWidget {
-  const _PriceBar({required this.artist});
+  const _PriceBar({required this.artist, required this.referenceTags});
   final ArtistProfile artist;
+  final List<String> referenceTags;
 
   @override
   Widget build(BuildContext context) {
@@ -635,7 +644,12 @@ class _PriceBar extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: FilledButton(
-                  onPressed: () => context.push('/client/book/${artist.uid}'),
+                  onPressed: () {
+                    final query = referenceTags.isEmpty
+                        ? ''
+                        : '?referenceTags=${Uri.encodeQueryComponent(referenceTags.join(','))}';
+                    context.push('/client/book/${artist.uid}$query');
+                  },
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
                   child: Text(context.tr('Request booking', 'اطلبي حجز')),
                 ),

@@ -111,6 +111,15 @@ class _BookingBriefScreenState extends State<BookingBriefScreen> {
         referenceTags: booking?.styleTags ?? const [],
         artistPrices: prices,
         notes: effectiveNotes,
+        preparationDetails:
+            booking?.people
+                .map(
+                  (person) =>
+                      '${person.roleId}: ${person.serviceIds.join(', ')} at ${person.time}',
+                )
+                .join('; ') ??
+            '',
+        referencePhotoAttached: booking?.referencePhotoUrl != null,
       );
       if (widget.bookingId != null) {
         await Db.bookings.doc(widget.bookingId).update({

@@ -7,6 +7,8 @@
 // Every change is saved as a Hive draft (requirement I); everything is
 // validated before sending (requirement A); sending creates bookings/{id}
 // with status "requested" and the artist gets a push (requirement J + H).
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -33,8 +35,9 @@ import '../artist_widgets.dart';
 import 'booking_draft.dart';
 
 class BookingRequestScreen extends StatefulWidget {
-  const BookingRequestScreen({super.key, required this.artistId});
+  const BookingRequestScreen({super.key, required this.artistId, this.initialReferenceTags = const []});
   final String artistId;
+  final List<String> initialReferenceTags;
 
   @override
   State<BookingRequestScreen> createState() => _BookingRequestScreenState();
@@ -74,7 +77,7 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
                 ),
               );
             }
-            return _BookingForm(artist: artist);
+            return _BookingForm(artist: artist, initialReferenceTags: widget.initialReferenceTags);
         }
       }),
     );
@@ -85,8 +88,9 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
 // The form
 // =========================================================================
 class _BookingForm extends StatefulWidget {
-  const _BookingForm({required this.artist});
+  const _BookingForm({required this.artist, required this.initialReferenceTags});
   final ArtistProfile artist;
+  final List<String> initialReferenceTags;
 
   @override
   State<_BookingForm> createState() => _BookingFormState();
@@ -138,6 +142,7 @@ class _BookingFormState extends State<_BookingForm> {
           time: '',
         ),
       ],
+      referenceTags: widget.initialReferenceTags,
     );
   }
 
@@ -318,20 +323,22 @@ class _BookingFormState extends State<_BookingForm> {
         travelFee: _artist.travelFee,
         notes: _draft.notes,
         referencePhotoUrl: _draft.referencePhotoUrl,
+        referenceTags: _draft.referenceTags,
       );
       // Brief generation is non-blocking for booking creation: if Gemini is
       // unavailable, the request remains valid and the artist sees the
       // original notes instead.
+      AiBookingBrief? brief;
       try {
         final selectedServices = _draft.people
             .expand((person) => person.serviceIds)
             .toSet()
             .toList();
-        final brief = await BookingBriefService(AIService()).generate(
+        brief = await BookingBriefService(AIService()).generate(
           occasion: _draft.occasionType!,
           peopleCount: _draft.people.length,
           services: selectedServices,
-          referenceTags: const [],
+          referenceTags: _draft.referenceTags,
           artistPrices: _artist.services
               .map(
                 (service) => ServicePrice(
@@ -344,10 +351,25 @@ class _BookingFormState extends State<_BookingForm> {
               )
               .toList(),
           notes: _draft.notes,
+          preparationDetails: _draft.people
+              .map((person) => '${person.roleId}: ${person.serviceIds.join(', ')} at ${person.time}')
+              .join('; '),
+          referencePhotoAttached: _draft.referencePhotoUrl != null,
         );
-        await BookingRepository.saveAiBrief(id, brief);
-      } catch (_) {
-        // Preserve successful booking creation when AI is unavailable.
+      } catch (error) {
+        if (kDebugMode) {
+          debugPrint('[BookingBrief] generation failed: ${_briefError(error)}');
+        }
+      }
+      if (brief != null) {
+        try {
+          await BookingRepository.saveAiBrief(id, brief);
+          if (kDebugMode) debugPrint('[BookingBrief] persisted for booking $id');
+        } catch (error) {
+          if (kDebugMode) {
+            debugPrint('[BookingBrief] persistence failed: ${_briefError(error)}');
+          }
+        }
       }
       await LocalStore.drafts.delete(_draftKey);
       if (mounted) setState(() => _sentBookingId = id);
@@ -357,6 +379,10 @@ class _BookingFormState extends State<_BookingForm> {
       if (mounted) setState(() => _sending = false);
     }
   }
+
+  String _briefError(Object error) => error is FirebaseException
+      ? '${error.plugin}:${error.code}'
+      : error.runtimeType.toString();
 
   // ------------------------------------------------------------ build
   @override
