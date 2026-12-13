@@ -40,9 +40,12 @@ dependencies:
   flutter_map: ^8.2.2             # OpenStreetMap, no API key
   latlong2: ^0.9.1
 
-  # REST (OpenRouteService for travel time/fee)
+  # REST: OSRM routing (travel time / fee) + Nominatim geocoding, no API key
   http: ^1.2.2
+  crypto: ^3.0.6                  # SHA-256 of the QR check-in secret
 
+  cupertino_ui: any
+  material_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

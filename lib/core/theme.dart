@@ -1,7 +1,7 @@
 // lib/core/theme.dart
 //
 // Zaffa look: deep rose + warm gold on cream (light) / plum night (dark).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ZColors {
   static const rose = Color(0xFFB5446E);

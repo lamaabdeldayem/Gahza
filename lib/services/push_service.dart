@@ -3,6 +3,7 @@
 // FCM (requirement H). Cloud Functions send the pushes; this class stores
 // the device token, shows notifications while the app is open, and opens
 // the right booking when a notification is tapped.
+// Push needs a phone: the web build (for quick testing) skips it.
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -31,6 +32,7 @@ class PushService {
   /// Call once after the router exists.
   static Future<void> init(GoRouter router) async {
     _router = router;
+    if (kIsWeb) return;
     try {
       await _local.initialize(
         settings: const InitializationSettings(
@@ -87,6 +89,7 @@ class PushService {
 
   /// Asks for permission and saves this device's token on users/{uid}.
   static Future<void> registerUser(String uid) async {
+    if (kIsWeb) return;
     try {
       final messaging = FirebaseMessaging.instance;
       await messaging.requestPermission();

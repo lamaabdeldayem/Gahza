@@ -134,11 +134,17 @@ class Booking {
     this.depositAmount = 0,
     this.depositPaid = false,
     this.depositReleased = false,
-    this.qrCode = '',
+    this.qrHash = '',
     this.reviewed = false,
     this.createdAt,
     this.updatedAt,
     this.statusTimes = const {},
+    this.estimateMin = 0,
+    this.estimateMax = 0,
+    this.workMinutes = 0,
+    this.distanceKm,
+    this.etaMinutes,
+    this.etaAt,
   });
 
   final String id;
@@ -170,14 +176,50 @@ class Booking {
   final bool depositPaid;
   final bool depositReleased;
 
-  /// Secret shown as a QR code on the client's phone; the artist scans it.
-  final String qrCode;
+  /// SHA-256 of the check-in secret. The secret itself lives only on the
+  /// client's occasion doc (occasions/{occasionId}.qrCode), which the artist
+  /// can't read; the rules check the scanned code against this hash.
+  final String qrHash;
   final bool reviewed;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
   /// When each status was reached: {'confirmed': DateTime, ...}
   final Map<String, DateTime> statusTimes;
+
+  /// Price range from the artist's menu when the request was sent.
+  final double estimateMin;
+  final double estimateMax;
+
+  /// Total working minutes for the whole group.
+  final int workMinutes;
+
+  /// Driving distance from the artist's base to the venue (OSRM).
+  final double? distanceKm;
+
+  /// Set when the artist taps "On my way": minutes to arrive, from when.
+  final int? etaMinutes;
+  final DateTime? etaAt;
+
+  /// Expected arrival time while the artist is on the way.
+  DateTime? get arrivesAt =>
+      etaMinutes == null || etaAt == null ? null : etaAt!.add(Duration(minutes: etaMinutes!));
+
+  /// Who acts next, for "waiting for ..." labels.
+  bool get waitingForArtist =>
+      status == BookingStatus.requested || status == BookingStatus.countered;
+  bool get waitingForClient => status == BookingStatus.offered;
+
+  /// The client may still cancel.
+  bool get clientCanCancel => const {
+        BookingStatus.requested,
+        BookingStatus.offered,
+        BookingStatus.countered,
+        BookingStatus.confirmed,
+      }.contains(status);
+
+  /// The QR code is shown from confirmation until the artist checks in.
+  bool get showsQr => status == BookingStatus.confirmed || status == BookingStatus.onTheWay;
 
   double get total => (price ?? 0) + travelFee;
   int get serviceCount => people.fold(0, (n, p) => n + p.serviceIds.length);
@@ -217,11 +259,17 @@ class Booking {
       depositAmount: (d['depositAmount'] as num? ?? 0).toDouble(),
       depositPaid: (d['depositPaid'] ?? false) as bool,
       depositReleased: (d['depositReleased'] ?? false) as bool,
-      qrCode: (d['qrCode'] ?? '') as String,
+      qrHash: (d['qrHash'] ?? '') as String,
       reviewed: (d['reviewed'] ?? false) as bool,
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (d['updatedAt'] as Timestamp?)?.toDate(),
       statusTimes: times,
+      estimateMin: (d['estimateMin'] as num? ?? 0).toDouble(),
+      estimateMax: (d['estimateMax'] as num? ?? 0).toDouble(),
+      workMinutes: (d['workMinutes'] as num? ?? 0).toInt(),
+      distanceKm: (d['distanceKm'] as num?)?.toDouble(),
+      etaMinutes: (d['etaMinutes'] as num?)?.toInt(),
+      etaAt: (d['etaAt'] as Timestamp?)?.toDate(),
     );
   }
 }

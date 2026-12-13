@@ -32,9 +32,10 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn() && uid() == artistId && isArtist()
         && request.resource.data.verified == false;
-      // Rating / verification are written by Cloud Functions or an admin.
+      // Rating, booked days and verification are written by Cloud Functions
+      // or an admin.
       allow update: if (signedIn() && uid() == artistId
-                        && unchanged(['verified', 'rating', 'reviewCount']))
+                        && unchanged(['verified', 'rating', 'reviewCount', 'bookedDates']))
                     || (isAdmin() && changed().hasOnly(['verified', 'verifiedAt']));
       allow delete: if false;
 
@@ -61,16 +62,28 @@ service cloud.firestore {
 
       allow create: if isClient()
         && request.resource.data.clientId == uid()
-        && request.resource.data.status == 'requested';
+        && request.resource.data.status == 'requested'
+        && request.resource.data.qrHash is string
+        && request.resource.data.qrHash.size() == 64
+        && request.resource.data.depositPaid == false
+        && !('qrCode' in request.resource.data);
+
+      // The check-in QR proves the artist is at the door: the booking holds
+      // only the SHA-256 of the secret (the secret is on the client-only
+      // occasion doc), and "arrived" needs a code with that hash.
+      function validCheckIn() {
+        return hashing.sha256(request.resource.data.checkInCode).toHexString().lower()
+          == resource.data.qrHash;
+      }
 
       // The two parties may only move the booking along the workflow:
       // requested -> offered/declined -> (countered <-> offered) -> confirmed
       // -> on_the_way -> arrived (QR) -> completed
-      allow update: if unchanged(['clientId', 'artistId', 'createdAt']) && (
+      allow update: if unchanged(['clientId', 'artistId', 'createdAt', 'qrHash']) && (
         (isArtistOf(resource.data) && (
              ((from('requested') || from('countered')) && (to('offered') || to('declined')))
           || (from('confirmed') && to('on_the_way'))
-          || (from('on_the_way') && to('arrived'))
+          || (from('on_the_way') && to('arrived') && validCheckIn())
           || (from('arrived') && to('completed'))
           || (request.resource.data.status == resource.data.status
               && changed().hasOnly(['brief', 'updatedAt']))

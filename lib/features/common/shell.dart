@@ -3,7 +3,7 @@
 // Bottom navigation shell used by the client, artist and admin areas.
 // Each tab is a StatefulShellRoute branch, so tabs keep their own stack
 // and Android back behaves correctly (requirement E).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 class NavItem {
@@ -62,32 +62,6 @@ class RoleShell extends StatelessWidget {
               label: it.label,
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// Temporary page for screens that are built in the next steps.
-class ComingSoon extends StatelessWidget {
-  const ComingSoon({super.key, required this.title, this.icon = Icons.construction_rounded});
-  final String title;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(height: 12),
-            Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text('Coming in the next build step', style: TextStyle(color: Theme.of(context).hintColor)),
-          ],
-        ),
       ),
     );
   }

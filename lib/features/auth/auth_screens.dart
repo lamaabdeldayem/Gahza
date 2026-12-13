@@ -1,7 +1,7 @@
 // lib/features/auth/auth_screens.dart
 //
 // Splash, welcome, sign-in, sign-up and role selection (requirement B).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -274,9 +274,18 @@ class _SignUpScreenState extends State<SignUpScreen> {
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
+    final session = context.read<SessionProvider>();
+    session.pendingName = _name.text.trim();
     try {
       final user = await AuthService.signUpWithEmail(_email.text, _password.text, _name.text);
-      await AuthService.createProfile(user: user, role: _role, name: _name.text);
+      try {
+        await AuthService.createProfile(user: user, role: _role, name: _name.text);
+      } catch (e) {
+        // This screen is usually gone by now (the account exists, so the
+        // router moved on); "One last step" shows the error instead.
+        session.reportProfileError(e);
+        rethrow;
+      }
     } catch (e) {
       if (mounted) showSnack(context, AuthService.messageFor(e), error: true);
     } finally {
@@ -389,7 +398,9 @@ class ChooseRoleScreen extends StatefulWidget {
 class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
   UserRole _role = UserRole.client;
   late final TextEditingController _name = TextEditingController(
-    text: context.read<SessionProvider>().firebaseUser?.displayName ?? '',
+    text: context.read<SessionProvider>().pendingName ??
+        context.read<SessionProvider>().firebaseUser?.displayName ??
+        '',
   );
   final _form = GlobalKey<FormState>();
   bool _busy = false;
@@ -411,6 +422,21 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (context.watch<SessionProvider>().profileError case final err?) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.error.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.error_outline, color: Theme.of(context).colorScheme.error),
+                  const SizedBox(width: 10),
+                  Expanded(child: SelectableText(err)),
+                ]),
+              ),
+              const SizedBox(height: 16),
+            ],
             Text(context.tr('How will you use Zaffa?', 'هتستخدمي زفة إزاي؟')),
             const SizedBox(height: 12),
             RolePicker(value: _role, onChanged: (r) => setState(() => _role = r)),
@@ -435,7 +461,9 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                       try {
                         await session.completeProfile(role: _role, name: _name.text);
                       } catch (e) {
-                        if (context.mounted) showSnack(context, e.toString(), error: true);
+                        if (context.mounted) {
+                          showSnack(context, SessionProvider.describeError(e), error: true);
+                        }
                       } finally {
                         if (mounted) setState(() => _busy = false);
                       }

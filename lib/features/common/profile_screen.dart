@@ -1,15 +1,17 @@
 // lib/features/common/profile_screen.dart
 //
 // Editable profile with photo (requirement B) + settings (theme, language).
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/l10n.dart';
+import '../../core/live.dart';
 import '../../core/widgets.dart';
 import '../../models/app_user.dart';
+import '../../models/artist.dart';
 import '../../providers/session_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/storage_service.dart';
@@ -63,6 +65,7 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (user.role == UserRole.artist) const _ArtistProfileCard(),
           SectionTitle(context.tr('Settings', 'الإعدادات')),
           Card(
             child: Column(
@@ -105,6 +108,103 @@ class ProfileScreen extends StatelessWidget {
             label: Text(context.tr('Sign out', 'تسجيل خروج')),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Artists only: how complete their public profile is + link to edit it.
+/// Reads the live artist profile from ArtistScope's StreamProvider.
+class _ArtistProfileCard extends StatelessWidget {
+  const _ArtistProfileCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final live = context.watch<Live<ArtistProfile>>();
+    final p = live.data;
+    final steps = p == null
+        ? const <(bool, String, String)>[]
+        : [
+            (p.bio.trim().length >= 20, 'Bio', 'نبذة'),
+            (p.services.isNotEmpty, 'Services & prices', 'الخدمات والأسعار'),
+            (p.occasions.isNotEmpty, 'Occasions', 'المناسبات'),
+            (p.areas.isNotEmpty, 'Areas', 'المناطق'),
+            (p.lat != null, 'Location', 'الموقع'),
+            (p.portfolioCount >= 3, '3+ portfolio photos', '٣ صور أعمال أو أكتر'),
+          ];
+    final done = steps.where((s) => s.$1).length;
+    final scheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Card(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => context.push('/artist/profile/edit'),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: live.isLoading
+                ? const Skeleton(height: 60)
+                : live.error != null
+                    ? Text(live.error.toString(), style: TextStyle(color: scheme.error))
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.storefront_outlined, color: scheme.primary),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(context.tr('Artist profile', 'بروفايل الأرتست'),
+                                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                              ),
+                              if (p!.verified)
+                                Chip(
+                                  avatar: const Icon(Icons.verified, size: 16),
+                                  label: Text(context.tr('Verified', 'موثّقة')),
+                                  visualDensity: VisualDensity.compact,
+                                )
+                              else
+                                Chip(
+                                  label: Text(context.tr('Pending verification', 'مستنية التوثيق')),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          LinearProgressIndicator(
+                            value: steps.isEmpty ? 0 : done / steps.length,
+                            borderRadius: BorderRadius.circular(4),
+                            minHeight: 6,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            done == steps.length
+                                ? context.tr('Complete – clients can find you',
+                                    'كامل – العميلات يقدروا يلاقوكي')
+                                : context.tr('$done of ${steps.length} done · tap to finish',
+                                    '$done من ${steps.length} · دوسي عشان تكمّلي'),
+                            style: TextStyle(color: Theme.of(context).hintColor),
+                          ),
+                          if (done < steps.length) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                for (final s in steps.where((s) => !s.$1))
+                                  Chip(
+                                    avatar: const Icon(Icons.radio_button_unchecked, size: 14),
+                                    label: Text(context.tr(s.$2, s.$3)),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+          ),
+        ),
       ),
     );
   }

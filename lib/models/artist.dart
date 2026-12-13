@@ -61,8 +61,11 @@ class ArtistProfile {
     this.reviewCount = 0,
     this.verified = false,
     this.blockedDates = const [],
+    this.bookedDates = const [],
     this.instagram,
     this.reviewSummary,
+    this.coverUrl,
+    this.portfolioCount = 0,
   });
 
   final String uid;
@@ -84,14 +87,25 @@ class ArtistProfile {
 
   /// Days the artist is unavailable, as yyyy-MM-dd.
   final List<String> blockedDates;
+
+  /// Days with a confirmed booking, yyyy-MM-dd. Written only by a Cloud
+  /// Function (no double bookings); the artist can't edit it.
+  final List<String> bookedDates;
   final String? instagram;
   final String? reviewSummary;
+
+  /// Newest portfolio photo, shown on the artist card.
+  final String? coverUrl;
+  final int portfolioCount;
 
   double get priceFrom => services.isEmpty
       ? 0
       : services.map((s) => s.priceMin).reduce((a, b) => a < b ? a : b);
 
-  bool isAvailableOn(DateTime day) => !blockedDates.contains(dayKey(day));
+  bool isAvailableOn(DateTime day) {
+    final k = dayKey(day);
+    return !blockedDates.contains(k) && !bookedDates.contains(k);
+  }
 
   static String dayKey(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -117,8 +131,11 @@ class ArtistProfile {
       reviewCount: (d['reviewCount'] as num? ?? 0).toInt(),
       verified: (d['verified'] ?? false) as bool,
       blockedDates: List<String>.from(d['blockedDates'] ?? const []),
+      bookedDates: List<String>.from(d['bookedDates'] ?? const []),
       instagram: d['instagram'] as String?,
       reviewSummary: d['reviewSummary'] as String?,
+      coverUrl: d['coverUrl'] as String?,
+      portfolioCount: (d['portfolioCount'] as num? ?? 0).toInt(),
     );
   }
 
@@ -167,8 +184,11 @@ class ArtistProfile {
         reviewCount: reviewCount,
         verified: verified,
         blockedDates: blockedDates ?? this.blockedDates,
+        bookedDates: bookedDates,
         instagram: instagram ?? this.instagram,
         reviewSummary: reviewSummary,
+        coverUrl: coverUrl,
+        portfolioCount: portfolioCount,
       );
 }
 

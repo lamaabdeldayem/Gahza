@@ -109,11 +109,36 @@ exports.onBookingCreated = onDocumentCreated("bookings/{bookingId}", async (even
 // --------------------------------------------------------------------------
 // 2. Status changes -> the other side
 // --------------------------------------------------------------------------
+/** yyyy-MM-dd of a booking date in Cairo time (matches the app's dayKey). */
+function cairoDayKey(ts) {
+  const d = ts instanceof Timestamp ? ts.toDate() : new Date(ts);
+  return d.toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
+}
+
+const HOLDS_DAY = new Set(["confirmed", "on_the_way", "arrived"]);
+
+/**
+ * artists/{id}.bookedDates = days with a confirmed booking, so other clients
+ * can't request them (no double bookings). Recomputed from the artist's
+ * bookings, so cancellations free the day again.
+ */
+async function refreshBookedDates(artistId) {
+  const snap = await db.collection("bookings").where("artistId", "==", artistId).get();
+  const days = new Set();
+  snap.forEach((d) => {
+    if (HOLDS_DAY.has(d.get("status")) && d.get("date")) days.add(cairoDayKey(d.get("date")));
+  });
+  await db.collection("artists").doc(artistId).update({ bookedDates: [...days].sort() });
+}
+
 exports.onBookingUpdated = onDocumentUpdated("bookings/{bookingId}", async (event) => {
   const before = event.data.before.data();
   const after = event.data.after.data();
   if (!before || !after || before.status === after.status) return;
   const id = event.params.bookingId;
+  if (HOLDS_DAY.has(before.status) !== HOLDS_DAY.has(after.status)) {
+    await refreshBookedDates(after.artistId);
+  }
   const artist = after.artistName || "Your artist";
   const client = after.clientName || "The client";
 
