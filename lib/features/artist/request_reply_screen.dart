@@ -260,7 +260,7 @@ class _Header extends StatelessWidget {
     final countered = b.status == BookingStatus.countered;
     final occasion = OccasionType.byId(b.occasionType).label(context.isAr);
     final since = b.statusTimes[b.status.value] ?? b.createdAt;
-    final left = since == null ? null : since.add(const Duration(hours: kReplyWindowHours)).difference(DateTime.now());
+    final left = since?.add(const Duration(hours: kReplyWindowHours)).difference(DateTime.now());
     final area = b.location.address.isEmpty ? '' : b.location.address.split(',').last.trim();
     const soft = Color(0xFFDCCFDD);
 

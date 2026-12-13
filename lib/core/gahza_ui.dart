@@ -19,14 +19,19 @@ class GahzaHeaderShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 12, 20, bottom),
-        decoration: const BoxDecoration(
-          color: ZColors.aubergine,
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-        ),
-        child: child,
-      );
+    width: double.infinity,
+    padding: EdgeInsets.fromLTRB(
+      20,
+      MediaQuery.paddingOf(context).top + 12,
+      20,
+      bottom,
+    ),
+    decoration: const BoxDecoration(
+      color: ZColors.aubergine,
+      borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+    ),
+    child: child,
+  );
 }
 
 /// Header with optional back button and actions, a 3-part serif title
@@ -60,7 +65,9 @@ class GahzaHeader extends StatelessWidget {
                 if (onBack != null)
                   HeaderIconButton(
                     icon: Icons.arrow_back_ios_new_rounded,
-                    tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).backButtonTooltip,
                     onTap: onBack!,
                   ),
                 const Spacer(),
@@ -72,7 +79,13 @@ class GahzaHeader extends StatelessWidget {
           GahzaTitle(parts: title, size: 32, color: Colors.white),
           if (subtitle != null) ...[
             const SizedBox(height: 6),
-            Text(subtitle!, style: ZType.ui(size: 13.5, color: kHeaderSoft).copyWith(height: 1.4)),
+            Text(
+              subtitle!,
+              style: ZType.ui(
+                size: 13.5,
+                color: kHeaderSoft,
+              ).copyWith(height: 1.4),
+            ),
           ],
           if (child != null) ...[const SizedBox(height: 16), child!],
         ],
@@ -83,14 +96,22 @@ class GahzaHeader extends StatelessWidget {
 
 /// Serif title with the middle part in pink italic (Gahza signature).
 class GahzaTitle extends StatelessWidget {
-  const GahzaTitle({super.key, required this.parts, this.size = 30, this.color});
+  const GahzaTitle({
+    super.key,
+    required this.parts,
+    this.size = 30,
+    this.color,
+  });
   final List<String> parts;
   final double size;
   final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final base = ZType.display(size: size, color: color ?? ZColors.ink).copyWith(height: 1.05);
+    final base = ZType.display(
+      size: size,
+      color: color ?? ZColors.ink,
+    ).copyWith(height: 1.05);
     final onDark = color == Colors.white;
     return Text.rich(
       TextSpan(
@@ -100,7 +121,11 @@ class GahzaTitle extends StatelessWidget {
           if (parts.length > 1)
             TextSpan(
               text: parts[1],
-              style: ZType.display(size: size, italic: true, color: onDark ? ZColors.pinkLight : ZColors.rosewood),
+              style: ZType.display(
+                size: size,
+                italic: true,
+                color: onDark ? ZColors.pinkLight : ZColors.rosewood,
+              ),
             ),
           if (parts.length > 2) TextSpan(text: parts[2]),
         ],
@@ -111,47 +136,60 @@ class GahzaTitle extends StatelessWidget {
 
 /// Round translucent button for the aubergine header.
 class HeaderIconButton extends StatelessWidget {
-  const HeaderIconButton({super.key, required this.icon, required this.tooltip, required this.onTap});
+  const HeaderIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
   final IconData icon;
   final String tooltip;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        child: Material(
-          color: Colors.white.withValues(alpha: 0.13),
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: Icon(icon, size: 19, color: onTap == null ? Colors.white38 : Colors.white),
-            ),
+    message: tooltip,
+    child: Material(
+      color: Colors.white.withValues(alpha: 0.13),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Icon(
+            icon,
+            size: 19,
+            color: onTap == null ? Colors.white38 : Colors.white,
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// White card with a soft border, radius 20.
 class GahzaCard extends StatelessWidget {
-  const GahzaCard({super.key, required this.child, this.padding = const EdgeInsets.all(16)});
+  const GahzaCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+  });
   final Widget child;
   final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: padding,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: ZColors.line),
-        ),
-        child: child,
-      );
+    width: double.infinity,
+    padding: padding,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: ZColors.line),
+    ),
+    child: child,
+  );
 }
 
 /// Small uppercase rosewood label with an icon ("AI BOOKING BRIEF" style).
@@ -163,22 +201,25 @@ class GahzaLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Row(
-          children: [
-            Icon(icon, size: 15, color: ZColors.rosewoodDark),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                text.toUpperCase(),
-                style: ZType.ui(size: 11, weight: FontWeight.w700, color: ZColors.rosewoodDark)
-                    .copyWith(letterSpacing: 1.2),
-              ),
-            ),
-            if (trailing != null) trailing!,
-          ],
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      children: [
+        Icon(icon, size: 15, color: ZColors.rosewoodDark),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            text.toUpperCase(),
+            style: ZType.ui(
+              size: 11,
+              weight: FontWeight.w700,
+              color: ZColors.rosewoodDark,
+            ).copyWith(letterSpacing: 1.2),
+          ),
         ),
-      );
+        ?trailing,
+      ],
+    ),
+  );
 }
 
 /// Row with a blush icon circle, title, subtitle and chevron.
@@ -214,7 +255,9 @@ class GahzaTile extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: danger ? ZColors.danger.withValues(alpha: 0.08) : ZColors.blush,
+                color: danger
+                    ? ZColors.danger.withValues(alpha: 0.08)
+                    : ZColors.blush,
                 shape: BoxShape.circle,
               ),
               child: Icon(icon, size: 19, color: fg),
@@ -224,10 +267,19 @@ class GahzaTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
-                      style: ZType.ui(size: 14.5, weight: FontWeight.w700, color: danger ? ZColors.danger : ZColors.ink)),
+                  Text(
+                    title,
+                    style: ZType.ui(
+                      size: 14.5,
+                      weight: FontWeight.w700,
+                      color: danger ? ZColors.danger : ZColors.ink,
+                    ),
+                  ),
                   if (subtitle != null)
-                    Text(subtitle!, style: ZType.ui(size: 12.5, color: ZColors.muted)),
+                    Text(
+                      subtitle!,
+                      style: ZType.ui(size: 12.5, color: ZColors.muted),
+                    ),
                 ],
               ),
             ),
@@ -249,20 +301,29 @@ class GahzaBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: ZColors.line)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), child: child),
-        ),
-      );
+    decoration: const BoxDecoration(
+      color: Colors.white,
+      border: Border(top: BorderSide(color: ZColors.line)),
+    ),
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+        child: child,
+      ),
+    ),
+  );
 }
 
 /// Full-width rosewood button, 56 high, with a spinner while [busy].
 class GahzaPrimaryButton extends StatelessWidget {
-  const GahzaPrimaryButton({super.key, required this.label, required this.onPressed, this.busy = false, this.busyLabel});
+  const GahzaPrimaryButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.busy = false,
+    this.busyLabel,
+  });
   final String label;
   final VoidCallback? onPressed;
   final bool busy;
@@ -270,24 +331,44 @@ class GahzaPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FilledButton(
-        onPressed: busy ? null : onPressed,
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(56),
-          backgroundColor: ZColors.rosewood,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        ),
-        child: busy
-            ? Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const SizedBox(
-                      width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)),
-                  if (busyLabel != null) ...[
-                    const SizedBox(width: 12),
-                    Text(busyLabel!, style: ZType.ui(size: 15, weight: FontWeight.w700, color: Colors.white)),
-                  ],
-                ],
-              )
-            : Text(label, style: ZType.ui(size: 15, weight: FontWeight.w700, color: Colors.white)),
-      );
+    onPressed: busy ? null : onPressed,
+    style: FilledButton.styleFrom(
+      minimumSize: const Size.fromHeight(56),
+      backgroundColor: ZColors.rosewood,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    child: busy
+        ? Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: Colors.white,
+                ),
+              ),
+              if (busyLabel != null) ...[
+                const SizedBox(width: 12),
+                Text(
+                  busyLabel!,
+                  style: ZType.ui(
+                    size: 15,
+                    weight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ],
+          )
+        : Text(
+            label,
+            style: ZType.ui(
+              size: 15,
+              weight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+  );
 }

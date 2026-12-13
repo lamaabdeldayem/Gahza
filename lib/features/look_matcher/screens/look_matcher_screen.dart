@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -99,6 +100,8 @@ class _LookMatcherScreenState extends State<LookMatcherScreen> {
       final profiles = artists.docs.map(ArtistProfile.fromDoc).toList();
       if (!mounted) return;
       final user = context.read<SessionProvider>().user;
+      final clientLocation = await _readClientLocation(user?.uid);
+      if (!mounted) return;
       setState(() {
         _image = bytes;
         _description = result?['description'] as String?;
@@ -109,8 +112,8 @@ class _LookMatcherScreenState extends State<LookMatcherScreen> {
         _matches = _matcher.rank(
           requestedTags: tags,
           artists: profiles,
-          clientLat: user?.lat,
-          clientLng: user?.lng,
+          clientLat: clientLocation.lat,
+          clientLng: clientLocation.lng,
         );
         _error = result == null ? AIService.fallbackMessage : null;
       });
@@ -119,6 +122,27 @@ class _LookMatcherScreenState extends State<LookMatcherScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<({double? lat, double? lng})> _readClientLocation(String? uid) async {
+    if (uid == null) return (lat: null, lng: null);
+
+    try {
+      final data = (await Db.users.doc(uid).get()).data();
+      final location = data?['location'] ?? data?['baseLocation'];
+      if (location is GeoPoint) {
+        return (lat: location.latitude, lng: location.longitude);
+      }
+      if (location is Map) {
+        return (
+          lat: (location['lat'] as num?)?.toDouble(),
+          lng: (location['lng'] as num?)?.toDouble(),
+        );
+      }
+    } catch (_) {
+      // Missing permissions or location data leave distance neutral.
+    }
+    return (lat: null, lng: null);
   }
 
   @override
