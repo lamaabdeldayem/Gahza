@@ -3,6 +3,7 @@
 // Splash, welcome, sign-in, sign-up and role selection (requirement B).
 // The Welcome screen follows the "Gahza – App Design" canvas (01 · Welcome);
 // the form screens use the same design system.
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -22,7 +23,7 @@ class GahzaWordmark extends StatelessWidget {
     super.key,
     this.size = 30,
     this.color = Colors.white,
-    this.arabicColor = ZColors.blush,
+    this.arabicColor = ZColors.blushOnDark,
   });
 
   final double size;
@@ -252,10 +253,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           ),
                           const SizedBox(height: 26),
                           FilledButton(
-                            onPressed: () => context.push('/sign-up'),
+                            onPressed: () => context.push('/sign-up?role=client'),
                             style: FilledButton.styleFrom(
                               backgroundColor: Colors.white,
-                              foregroundColor: ZColors.ink,
+                              foregroundColor: ZColors.inkOnLight,
                             ),
                             child: Text(context.tr('Find my artist', 'لاقيلي أرتست')),
                           ),
@@ -348,7 +349,10 @@ class _PillButton extends StatelessWidget {
 
 // ---------------------------------------------------------------- sign in
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({super.key, this.initialEmail});
+
+  /// Prefilled when sign-up sends an existing account here.
+  final String? initialEmail;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -356,7 +360,7 @@ class SignInScreen extends StatefulWidget {
 
 class _SignInScreenState extends State<SignInScreen> {
   final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
+  late final _email = TextEditingController(text: widget.initialEmail);
   final _password = TextEditingController();
   bool _busy = false;
   bool _obscure = true;
@@ -374,6 +378,7 @@ class _SignInScreenState extends State<SignInScreen> {
       await action();
       // the router redirects automatically when the session changes
     } catch (e) {
+      debugPrint('Sign-in failed: $e');
       if (mounted) showSnack(context, AuthService.messageFor(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -475,10 +480,18 @@ class _SignInScreenState extends State<SignInScreen> {
 
 // ---------------------------------------------------------------- sign up
 class SignUpScreen extends StatefulWidget {
-  const SignUpScreen({super.key, this.initialRole = UserRole.client});
+  const SignUpScreen({
+    super.key,
+    this.initialRole = UserRole.client,
+    this.roleChosen = false,
+  });
 
   /// "I'm a makeup artist" on Welcome opens this with [UserRole.artist].
   final UserRole initialRole;
+
+  /// True when the role was already picked on Welcome, so the role picker is
+  /// hidden instead of asking a second time.
+  final bool roleChosen;
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -516,10 +529,49 @@ class _SignUpScreenState extends State<SignUpScreen> {
         phone: _phone.text.trim(),
         role: _role,
       );
+    } on FirebaseAuthException catch (e) {
+      debugPrint('Sign-up failed: $e');
+      if (!mounted) return;
+      if (e.code == 'email-already-in-use') {
+        await _offerSignIn();
+      } else {
+        showSnack(context, AuthService.messageFor(e), error: true);
+      }
     } catch (e) {
+      debugPrint('Sign-up failed: $e');
       if (mounted) showSnack(context, AuthService.messageFor(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// The email has an account but the password didn't match it.
+  Future<void> _offerSignIn() async {
+    final email = _email.text.trim();
+    final signIn = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ctx.tr('You already have an account', 'عندك حساب بالفعل')),
+        content: Text(ctx.tr(
+          '$email is already registered. Sign in instead?',
+          '$email متسجل قبل كده. تحبي تدخلي بيه؟',
+        )),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(ctx.tr('Cancel', 'إلغاء')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ctx.tr('Sign in', 'ادخلي')),
+          ),
+        ],
+      ),
+    );
+    if (signIn == true && mounted) {
+      context.pushReplacement(
+        Uri(path: '/sign-in', queryParameters: {'email': email}).toString(),
+      );
     }
   }
 
@@ -535,8 +587,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            RolePicker(value: _role, onChanged: (r) => setState(() => _role = r)),
-            const SizedBox(height: 18),
+            if (!widget.roleChosen) ...[
+              RolePicker(value: _role, onChanged: (r) => setState(() => _role = r)),
+              const SizedBox(height: 18),
+            ],
             TextFormField(
               controller: _name,
               textCapitalization: TextCapitalization.words,
@@ -654,7 +708,8 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
       image: 'assets/images/onboarding_3.jpg',
       title: context.isAr ? const ['خطوة ', 'أخيرة', '.'] : const ['One ', 'last', ' step.'],
       subtitle: context.tr('How will you use Gahza?', 'هتستخدمي جاهزة إزاي؟'),
-      showBack: false,
+      // Signed in but no profile yet: going back means leaving this account.
+      onBack: session.signOut,
       child: Form(
         key: _form,
         child: Column(
@@ -688,6 +743,7 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                           phone: _phone.text.trim(),
                         );
                       } catch (e) {
+                        debugPrint('Profile setup failed: $e');
                         if (context.mounted) showSnack(context, AuthService.messageFor(e), error: true);
                       } finally {
                         if (mounted) setState(() => _busy = false);
@@ -821,7 +877,7 @@ class _AuthScaffold extends StatelessWidget {
     required this.title,
     required this.child,
     this.subtitle,
-    this.showBack = true,
+    this.onBack,
   });
 
   final String image;
@@ -830,7 +886,9 @@ class _AuthScaffold extends StatelessWidget {
   final List<String> title;
   final String? subtitle;
   final Widget child;
-  final bool showBack;
+
+  /// Replaces the default back action (pop, or go to Welcome).
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -867,14 +925,13 @@ class _AuthScaffold extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              if (showBack)
-                                IconButton(
+                              IconButton(
                                   tooltip: context.tr('Back', 'رجوع'),
-                                  onPressed: () =>
-                                      context.canPop() ? context.pop() : context.go('/welcome'),
+                                  onPressed: onBack ??
+                                      () => context.canPop() ? context.pop() : context.go('/welcome'),
                                   style: IconButton.styleFrom(
                                     backgroundColor: Colors.white.withValues(alpha: 0.92),
-                                    foregroundColor: ZColors.ink,
+                                    foregroundColor: ZColors.inkOnLight,
                                     fixedSize: const Size(44, 44),
                                   ),
                                   icon: const Icon(Icons.chevron_left),

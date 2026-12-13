@@ -181,15 +181,15 @@ class GahzaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: padding,
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: ZColors.line),
-    ),
-    child: child,
-  );
+        width: double.infinity,
+        padding: padding,
+        decoration: BoxDecoration(
+          color: ZColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: ZColors.line),
+        ),
+        child: child,
+      );
 }
 
 /// Small uppercase rosewood label with an icon ("AI BOOKING BRIEF" style).
@@ -243,7 +243,8 @@ class GahzaTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = danger ? ZColors.danger : ZColors.rosewoodDark;
+    final dangerColor = ZColors.isDark ? const Color(0xFFFF8A80) : ZColors.danger;
+    final fg = danger ? dangerColor : ZColors.rosewoodDark;
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
@@ -267,14 +268,8 @@ class GahzaTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: ZType.ui(
-                      size: 14.5,
-                      weight: FontWeight.w700,
-                      color: danger ? ZColors.danger : ZColors.ink,
-                    ),
-                  ),
+                  Text(title,
+                      style: ZType.ui(size: 14.5, weight: FontWeight.w700, color: danger ? dangerColor : ZColors.ink)),
                   if (subtitle != null)
                     Text(
                       subtitle!,
@@ -286,7 +281,7 @@ class GahzaTile extends StatelessWidget {
             if (trailing != null)
               trailing!
             else if (onTap != null)
-              const Icon(Icons.chevron_right_rounded, color: ZColors.muted),
+              Icon(Icons.chevron_right_rounded, color: ZColors.muted),
           ],
         ),
       ),
@@ -301,18 +296,15 @@ class GahzaBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    decoration: const BoxDecoration(
-      color: Colors.white,
-      border: Border(top: BorderSide(color: ZColors.line)),
-    ),
-    child: SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-        child: child,
-      ),
-    ),
-  );
+        decoration: BoxDecoration(
+          color: ZColors.surface,
+          border: Border(top: BorderSide(color: ZColors.line)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), child: child),
+        ),
+      );
 }
 
 /// Full-width rosewood button, 56 high, with a spinner while [busy].

@@ -216,7 +216,7 @@ class _RequestReplyScreenState extends State<RequestReplyScreen> {
                           onPressed: _busy ? null : () => _decline(b),
                           style: OutlinedButton.styleFrom(
                             minimumSize: const Size.fromHeight(56),
-                            side: const BorderSide(color: ZColors.lineStrong),
+                            side: BorderSide(color: ZColors.lineStrong),
                             foregroundColor: ZColors.ink,
                           ),
                           child: Text(context.tr('Decline', 'ارفضي')),
@@ -394,7 +394,7 @@ class _ClientAvatar extends StatelessWidget {
       width: 44,
       height: 44,
       alignment: Alignment.center,
-      decoration: const BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
       child: Text(initialsOf(name).substring(0, 1),
           style: ZType.display(size: 21, color: ZColors.blushText)),
     );
@@ -477,7 +477,7 @@ class _BriefCardState extends State<_BriefCard> {
         return Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: ZColors.surface,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: ZColors.line),
           ),
@@ -486,7 +486,7 @@ class _BriefCardState extends State<_BriefCard> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.auto_awesome, size: 14, color: ZColors.rosewoodDark),
+                  Icon(Icons.auto_awesome, size: 14, color: ZColors.rosewoodDark),
                   const SizedBox(width: 6),
                   Text(
                     ((b.brief ?? '').trim().isNotEmpty
@@ -587,7 +587,7 @@ class _BriefCardState extends State<_BriefCard> {
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    const Icon(Icons.place_outlined, size: 15, color: ZColors.muted),
+                    Icon(Icons.place_outlined, size: 15, color: ZColors.muted),
                     const SizedBox(width: 6),
                     Expanded(child: Text(b.location.address, style: ZType.ui(size: 12.5, color: ZColors.muted))),
                   ],
@@ -651,7 +651,7 @@ class _PriceCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: ZColors.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: ZColors.line),
       ),
@@ -731,7 +731,7 @@ class _StepButton extends StatelessWidget {
           color: ZColors.porcelain,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: ZColors.line),
+            side: BorderSide(color: ZColors.line),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),

@@ -11,7 +11,9 @@
 // lets the team test the whole flow before those screens exist.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -27,6 +29,8 @@ import '../../models/booking.dart';
 import '../../models/booking_flow.dart';
 import '../../providers/session_provider.dart';
 import '../../repositories/booking_repository.dart';
+import '../../services/location_service.dart';
+import '../artist/studio_location_picker.dart' show PinPreviewMap;
 import '../client/artist_widgets.dart';
 import 'booking_sheets.dart';
 import 'booking_widgets.dart';
@@ -225,6 +229,11 @@ class _BookingPageState extends State<_BookingPage> {
                   SectionCard(child: _Timeline(booking: _b)),
                 ],
 
+                if (isClient && _b.status.step >= 0 && _b.studioLat != null) ...[
+                  const SizedBox(height: 12),
+                  _StudioCard(booking: _b),
+                ],
+
                 const SizedBox(height: 12),
                 _DetailsCard(booking: _b),
                 const SizedBox(height: 12),
@@ -257,6 +266,58 @@ class _BookingPageState extends State<_BookingPage> {
 // ========================================================================
 // Cards
 // ========================================================================
+/// The artist's exact studio pin. A Cloud Function copies it onto the
+/// booking once it is confirmed; before that the profile shows only the
+/// general area.
+class _StudioCard extends StatelessWidget {
+  const _StudioCard({required this.booking});
+  final Booking booking;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final lat = booking.studioLat, lng = booking.studioLng;
+    if (lat == null || lng == null) return const SizedBox.shrink();
+    final area = LocationService.nearestArea(lat, lng);
+    final km = LocationService.current.value == null
+        ? null
+        : Geolocator.distanceBetween(
+                LocationService.current.value!.latitude, LocationService.current.value!.longitude, lat, lng) /
+            1000;
+    return SectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.storefront_outlined, size: 17, color: ZColors.rosewoodDark),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  area == null
+                      ? context.tr('Artist\'s studio', 'استوديو الأرتست')
+                      : context.tr('Studio · $area', 'الاستوديو · $area'),
+                  style: ZType.ui(size: 14, weight: FontWeight.w700),
+                ),
+              ),
+              if (km != null)
+                Text(context.tr('${LocationService.formatKm(km)} away', 'على بعد ${LocationService.formatKm(km)}'),
+                    style: ZType.ui(size: 12.5, color: t.hintColor)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          PinPreviewMap(point: LatLng(lat, lng), height: 150, directions: true),
+          const SizedBox(height: 6),
+          Text(
+            context.tr('Shown now that your booking is confirmed.', 'العنوان ظاهر عشان الحجز اتأكد.'),
+            style: ZType.ui(size: 12, color: t.hintColor),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PartyCard extends StatelessWidget {
   const _PartyCard({required this.booking, required this.by});
   final Booking booking;
@@ -296,7 +357,7 @@ class _PartyCard extends StatelessWidget {
               smallSize: 9,
               backgroundColor: ZColors.rosewood,
               isLabelVisible: b.hasUnreadFor(context.select<SessionProvider, String?>((s) => s.uid)),
-              child: const Icon(Icons.chat_bubble_outline, size: 19, color: ZColors.rosewoodDark),
+              child: Icon(Icons.chat_bubble_outline, size: 19, color: ZColors.rosewoodDark),
             ),
           ),
         ],
@@ -419,7 +480,7 @@ class _ActionCard extends StatelessWidget {
             const SizedBox(height: 14),
             FilledButton(
               onPressed: busy ? null : onAccept,
-              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.ink),
+              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.inkOnLight),
               child: Text(context.tr('Accept & pay ${egp(BookingFlow.deposit(b.total))} deposit',
                   'وافقي وادفعي ${egp(BookingFlow.deposit(b.total))} عربون')),
             ),
@@ -441,7 +502,7 @@ class _ActionCard extends StatelessWidget {
             const SizedBox(height: 14),
             FilledButton(
               onPressed: onReply,
-              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.ink),
+              style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: ZColors.inkOnLight),
               child: Text(b.status == BookingStatus.countered
                   ? context.tr('Answer the counter-offer', 'ردي على العرض')
                   : context.tr('Reply to request', 'ردي على الطلب')),

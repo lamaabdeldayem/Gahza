@@ -102,6 +102,11 @@ class ArtistProfile {
 
   bool isAvailableOn(DateTime day) => !blockedDates.contains(dayKey(day));
 
+  /// The public pin: rounded to 2 decimals (about 1 km). The exact pin lives
+  /// in artists/{uid}/private/studio (firestore.rules enforce the rounding).
+  static GeoPoint publicPin(double lat, double lng) =>
+      GeoPoint((lat * 100).roundToDouble() / 100, (lng * 100).roundToDouble() / 100);
+
   static String dayKey(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
@@ -146,8 +151,8 @@ class ArtistProfile {
     'styleTags': styleTags,
     'travelFee': travelFee,
     'travelRadiusKm': travelRadiusKm,
-    'location': lat == null || lng == null ? null : GeoPoint(lat!, lng!),
-    'baseLocation': lat == null || lng == null ? null : GeoPoint(lat!, lng!),
+    'location': lat == null || lng == null ? null : publicPin(lat!, lng!),
+    'baseLocation': lat == null || lng == null ? null : publicPin(lat!, lng!),
     'blockedDates': blockedDates,
     'instagram': instagram,
     'coverUrl': coverUrl,

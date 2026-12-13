@@ -82,4 +82,31 @@ void main() {
     ]);
     expect(list.map((b) => b.id), ['new', 'old', 'quietSoon', 'quietLate']);
   });
+
+  group('message limit before the artist replies', () {
+    Booking pending({int sent = 0, bool replied = false, BookingStatus status = BookingStatus.requested}) => Booking(
+          id: 'b',
+          clientId: 'client',
+          artistId: 'artist',
+          status: status,
+          occasionType: 'wedding',
+          date: DateTime(2026, 12, 20),
+          location: const GeoAddress(address: ''),
+          people: const [],
+          clientMsgsBeforeReply: sent,
+          artistReplied: replied,
+        );
+
+    test('client gets 3 messages on a new request', () {
+      expect(clientMessagesLeft(pending()), 3);
+      expect(clientMessagesLeft(pending(sent: 1)), 2);
+      expect(clientMessagesLeft(pending(sent: 5)), 0);
+    });
+
+    test('no limit once the artist writes or answers the request', () {
+      expect(clientMessagesLeft(pending(sent: 3, replied: true)), isNull);
+      expect(clientMessagesLeft(pending(sent: 3, status: BookingStatus.offered)), isNull);
+      expect(clientMessagesLeft(pending(status: BookingStatus.confirmed)), isNull);
+    });
+  });
 }

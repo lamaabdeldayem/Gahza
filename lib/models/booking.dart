@@ -170,6 +170,10 @@ class Booking {
     this.lastMessageSenderId,
     this.lastMessageAt,
     this.chatRead = const {},
+    this.artistReplied = false,
+    this.clientMsgsBeforeReply = 0,
+    this.studioLat,
+    this.studioLng,
   });
 
   final String id;
@@ -229,6 +233,18 @@ class Booking {
 
   /// uid -> when that person last opened the chat.
   final Map<String, DateTime> chatRead;
+
+  /// The artist has written in the chat (lifts the client's message limit).
+  final bool artistReplied;
+
+  /// Messages the client sent before the artist's first reply (the rules
+  /// allow at most 3 while the request is new).
+  final int clientMsgsBeforeReply;
+
+  /// The artist's exact studio, copied onto the booking by a Cloud Function
+  /// once it is confirmed. Null before that.
+  final double? studioLat;
+  final double? studioLng;
 
   bool get hasMessages => lastMessageSenderId != null;
 
@@ -313,6 +329,10 @@ class Booking {
       lastMessageSenderId: last?['senderId'] as String?,
       lastMessageAt: (d['lastMessageAt'] as Timestamp?)?.toDate(),
       chatRead: read,
+      artistReplied: (d['artistReplied'] ?? false) as bool,
+      clientMsgsBeforeReply: (d['clientMsgsBeforeReply'] as num? ?? 0).toInt(),
+      studioLat: d['studioLocation'] is GeoPoint ? (d['studioLocation'] as GeoPoint).latitude : null,
+      studioLng: d['studioLocation'] is GeoPoint ? (d['studioLocation'] as GeoPoint).longitude : null,
     );
   }
 }

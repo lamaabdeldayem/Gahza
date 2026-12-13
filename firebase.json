@@ -1,4 +1,3 @@
-
 {
   "firestore": {
     "rules": "firestore.rules",
@@ -32,8 +31,17 @@
         "lib/firebase_options.dart": {
           "projectId": "zaffa-2c311",
           "configurations": {
-            "android": "1:645664025035:android:a16c409e4b5f9f12e02e4e"
+            "android": "1:645664025035:android:a16c409e4b5f9f12e02e4e",
+            "ios": "1:645664025035:ios:e0a8f7a000b8876de02e4e"
           }
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "zaffa-2c311",
+          "appId": "1:645664025035:ios:e0a8f7a000b8876de02e4e",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
         }
       }
     }

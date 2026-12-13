@@ -17,6 +17,10 @@ class Db {
   static CollectionReference<Map<String, dynamic>> get artists =>
       fs.collection('artists');
 
+  /// Owner-only: the artist's exact studio pin.
+  static DocumentReference<Map<String, dynamic>> studio(String artistId) =>
+      artists.doc(artistId).collection('private').doc('studio');
+
   static CollectionReference<Map<String, dynamic>> portfolio(String artistId) =>
       artists.doc(artistId).collection('portfolio');
 

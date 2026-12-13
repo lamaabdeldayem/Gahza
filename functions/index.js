@@ -207,6 +207,34 @@ exports.onBookingCreated = onDocumentCreated("bookings/{bookingId}", async (even
 });
 
 // --------------------------------------------------------------------------
+// Studio pin: clients only see the artist's exact studio (kept in
+// artists/{id}/private/studio) once the booking is confirmed. It is removed
+// again if the booking is cancelled or declined.
+// --------------------------------------------------------------------------
+const PIN_STATUSES = ["confirmed", "on_the_way", "arrived", "completed"];
+
+async function shareStudioPin(ref, b) {
+  try {
+    if (PIN_STATUSES.includes(b.status)) {
+      if (b.studioLocation) return;
+      const artistRef = db.collection("artists").doc(b.artistId);
+      const studio = await artistRef.collection("private").doc("studio").get();
+      let pin = studio.exists ? studio.get("location") : null;
+      if (!pin) {
+        // Profiles saved before the private pin existed.
+        const a = await artistRef.get();
+        pin = a.exists ? (a.get("baseLocation") || a.get("location")) : null;
+      }
+      if (pin) await ref.update({ studioLocation: pin });
+    } else if (b.studioLocation) {
+      await ref.update({ studioLocation: FieldValue.delete() });
+    }
+  } catch (e) {
+    logger.error(`studio pin for ${ref.id} failed`, e);
+  }
+}
+
+// --------------------------------------------------------------------------
 // 2. Status changes -> the other side
 // --------------------------------------------------------------------------
 exports.onBookingUpdated = onDocumentUpdated("bookings/{bookingId}", async (event) => {
@@ -216,6 +244,8 @@ exports.onBookingUpdated = onDocumentUpdated("bookings/{bookingId}", async (even
   const id = event.params.bookingId;
   const artist = after.artistName || "Your artist";
   const client = after.clientName || "The client";
+
+  await shareStudioPin(event.data.after.ref, after);
 
   switch (after.status) {
     case "offered":

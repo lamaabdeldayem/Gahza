@@ -32,7 +32,7 @@ class SessionErrorScreen extends StatelessWidget {
                     child: Container(
                       width: 76,
                       height: 76,
-                      decoration: const BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
+                      decoration: BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
                       child: const Icon(Icons.cloud_off_rounded, size: 34, color: ZColors.rosewood),
                     ),
                   ),
@@ -74,7 +74,7 @@ class SessionErrorScreen extends StatelessWidget {
                     },
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(52),
-                      side: const BorderSide(color: ZColors.lineStrong),
+                      side: BorderSide(color: ZColors.lineStrong),
                       foregroundColor: ZColors.ink,
                     ),
                     child: Text(context.tr('Sign out', 'تسجيل خروج')),

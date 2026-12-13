@@ -130,6 +130,33 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  Widget _messagesBody(BuildContext context, AsyncSnapshot<List<ChatMessage>> ms, Booking b, String name,
+      bool iAmClient, String uid, DateTime? otherRead) {
+    if (ms.hasError) return ErrorState(error: ms.error!, onRetry: _reload);
+    if (!ms.hasData) return const Center(child: CircularProgressIndicator());
+    final list = [...ms.data!]..sort((a, c) => sentAt(c).compareTo(sentAt(a)));
+    if (list.isEmpty && _uploading == 0) {
+      return _EmptyChat(
+        name: name,
+        iAmClient: iAmClient,
+        closed: chatIsClosed(b),
+        onPick: (s) {
+          _text.text = s;
+          _text.selection = TextSelection.collapsed(offset: s.length);
+          _focus.requestFocus();
+        },
+      );
+    }
+    return _MessageList(
+      messages: list,
+      uid: uid,
+      otherReadAt: otherRead,
+      uploading: _uploading,
+      hasMore: ms.data!.length >= _limit,
+      onLoadMore: () => _reload(more: true),
+    );
+  }
+
   // ----------------------------------------------------------------- build
   @override
   Widget build(BuildContext context) {
@@ -198,42 +225,36 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: StreamBuilder<List<ChatMessage>>(
                       stream: _messages,
                       builder: (context, ms) {
-                        if (ms.hasError) return ErrorState(error: ms.error!, onRetry: _reload);
-                        if (!ms.hasData) return const Center(child: CircularProgressIndicator());
-                        final list = [...ms.data!]..sort((a, c) => sentAt(c).compareTo(sentAt(a)));
-                        if (list.isEmpty && _uploading == 0) {
-                          return _EmptyChat(
-                            name: name,
-                            iAmClient: iAmClient,
-                            closed: chatIsClosed(b),
-                            onPick: (s) {
-                              _text.text = s;
-                              _text.selection = TextSelection.collapsed(offset: s.length);
-                              _focus.requestFocus();
-                            },
+                        final left = iAmClient ? clientMessagesLeft(b) : null;
+                        final Widget bottom;
+                        if (chatIsClosed(b)) {
+                          bottom = _ClosedNote(status: b.status);
+                        } else if (left == 0) {
+                          bottom = _LimitNote(name: name);
+                        } else {
+                          bottom = Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (left != null) _LimitHint(left: left, name: name),
+                              _Composer(
+                                controller: _text,
+                                focus: _focus,
+                                hint: context.tr('Message $name…', 'اكتبي لـ $name…'),
+                                onSend: () => _sendText(b, uid),
+                                onPhoto: () => _sendPhoto(b, uid),
+                              ),
+                            ],
                           );
                         }
-                        return _MessageList(
-                          messages: list,
-                          uid: uid,
-                          otherReadAt: otherRead,
-                          uploading: _uploading,
-                          hasMore: ms.data!.length >= _limit,
-                          onLoadMore: () => _reload(more: true),
+                        return Column(
+                          children: [
+                            Expanded(child: _messagesBody(context, ms, b, name, iAmClient, uid, otherRead)),
+                            bottom,
+                          ],
                         );
                       },
                     ),
                   ),
-                  if (chatIsClosed(b))
-                    _ClosedNote(status: b.status)
-                  else
-                    _Composer(
-                      controller: _text,
-                      focus: _focus,
-                      hint: context.tr('Message $name…', 'اكتبي لـ $name…'),
-                      onSend: () => _sendText(b, uid),
-                      onPhoto: () => _sendPhoto(b, uid),
-                    ),
                 ],
               ),
             ),
@@ -255,15 +276,15 @@ class _BookingStrip extends StatelessWidget {
     final b = booking;
     final occasion = OccasionType.byId(b.occasionType).label(context.isAr);
     return Material(
-      color: Colors.white,
+      color: ZColors.surface,
       child: InkWell(
         onTap: () => context.push('/booking/${b.id}'),
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: ZColors.line))),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: ZColors.line))),
           child: Row(
             children: [
-              const Icon(Icons.event_outlined, size: 18, color: ZColors.rosewoodDark),
+              Icon(Icons.event_outlined, size: 18, color: ZColors.rosewoodDark),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -275,7 +296,7 @@ class _BookingStrip extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               StatusPill(status: b.status, by: by),
-              const Icon(Icons.chevron_right_rounded, color: ZColors.muted),
+              Icon(Icons.chevron_right_rounded, color: ZColors.muted),
             ],
           ),
         ),
@@ -422,7 +443,7 @@ class _Bubble extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: mine ? ZColors.rosewood : Colors.white,
+                color: mine ? ZColors.rosewood : ZColors.surface,
                 borderRadius: shape,
                 border: mine ? null : Border.all(color: ZColors.line),
               ),
@@ -441,7 +462,7 @@ class _Bubble extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (m.pending) ...[
-                  const Icon(Icons.schedule_rounded, size: 12, color: ZColors.muted),
+                  Icon(Icons.schedule_rounded, size: 12, color: ZColors.muted),
                   const SizedBox(width: 3),
                   Text(context.tr('Sending…', 'بيتبعت…'), style: ZType.ui(size: 11, color: ZColors.muted)),
                 ] else ...[
@@ -527,7 +548,7 @@ class _EmptyChat extends StatelessWidget {
             Container(
               width: 64,
               height: 64,
-              decoration: const BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
               child: const Icon(Icons.chat_bubble_outline_rounded, color: ZColors.rosewood, size: 28),
             ),
             const SizedBox(height: 14),
@@ -555,8 +576,8 @@ class _EmptyChat extends StatelessWidget {
                     ActionChip(
                       label: Text(s),
                       onPressed: () => onPick(s),
-                      backgroundColor: Colors.white,
-                      side: const BorderSide(color: ZColors.line),
+                      backgroundColor: ZColors.surface,
+                      side: BorderSide(color: ZColors.line),
                       labelStyle: ZType.ui(size: 13, weight: FontWeight.w600),
                     ),
                 ],
@@ -588,8 +609,8 @@ class _Composer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: ZColors.surface,
         border: Border(top: BorderSide(color: ZColors.line)),
       ),
       child: SafeArea(
@@ -602,7 +623,7 @@ class _Composer extends StatelessWidget {
               IconButton(
                 tooltip: context.tr('Send a photo', 'ابعتي صورة'),
                 onPressed: onPhoto,
-                icon: const Icon(Icons.add_photo_alternate_outlined, color: ZColors.rosewoodDark),
+                icon: Icon(Icons.add_photo_alternate_outlined, color: ZColors.rosewoodDark),
               ),
               Expanded(
                 child: TextField(
@@ -625,7 +646,7 @@ class _Composer extends StatelessWidget {
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
                     enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: ZColors.line)),
+                        borderRadius: BorderRadius.circular(24), borderSide: BorderSide(color: ZColors.line)),
                     focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: ZColors.rosewood)),
                   ),
@@ -663,20 +684,75 @@ class _ClosedNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
-        color: Colors.white,
+        color: ZColors.surface,
         child: SafeArea(
           top: false,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                const Icon(Icons.lock_outline_rounded, size: 18, color: ZColors.muted),
+                Icon(Icons.lock_outline_rounded, size: 18, color: ZColors.muted),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     status == BookingStatus.declined
                         ? context.tr('This request was declined, so the chat is read-only.', 'الطلب ده اترفض، فالشات للقراية بس.')
                         : context.tr('This booking was cancelled, so the chat is read-only.', 'الحجز ده اتلغى، فالشات للقراية بس.'),
+                    style: ZType.ui(size: 13, color: ZColors.muted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// Small line above the composer while the client waits for a first reply.
+class _LimitHint extends StatelessWidget {
+  const _LimitHint({required this.left, required this.name});
+  final int left;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        color: ZColors.surface,
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Text(
+          context.tr(
+            '$left ${left == 1 ? 'message' : 'messages'} left until $name replies',
+            'فاضل $left رسايل لحد ما $name ترد',
+          ),
+          style: ZType.ui(size: 12, color: ZColors.muted),
+        ),
+      );
+}
+
+/// Shown instead of the composer once the client used up the messages
+/// allowed before the artist's first reply.
+class _LimitNote extends StatelessWidget {
+  const _LimitNote({required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        color: ZColors.surface,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Icon(Icons.hourglass_top_rounded, size: 18, color: ZColors.muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.tr(
+                      "You've sent $kClientMessagesBeforeReply messages. You can write again once $name replies.",
+                      'بعتي $kClientMessagesBeforeReply رسايل. تقدري تكتبي تاني لما $name ترد.',
+                    ),
                     style: ZType.ui(size: 13, color: ZColors.muted),
                   ),
                 ),

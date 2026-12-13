@@ -80,7 +80,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
               return ListView.separated(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 itemCount: list.length,
-                separatorBuilder: (_, _) => const Divider(height: 1, indent: 82, color: ZColors.line),
+                separatorBuilder: (_, _) => Divider(height: 1, indent: 82, color: ZColors.line),
                 itemBuilder: (_, i) => _ChatTile(booking: list[i], uid: uid ?? ''),
               );
             },
