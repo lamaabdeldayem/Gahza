@@ -3,34 +3,48 @@
 // /booking/:id/review – last workflow step: the client rates the artist
 // and adds photos (camera / gallery → Firebase Storage). A Cloud Function
 // then recomputes the artist's rating, which updates live on her page.
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/l10n.dart';
-import '../../core/live.dart';
+import '../../core/live_data.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/booking.dart';
 import '../../providers/session_provider.dart';
-import '../../services/booking_repo.dart';
-import '../../services/review_repo.dart';
+import '../../repositories/booking_repository.dart';
+import '../../repositories/review_repository.dart';
 import '../common/photo_picker.dart';
 
-class ReviewScreen extends StatelessWidget {
+class ReviewScreen extends StatefulWidget {
   const ReviewScreen({super.key, required this.bookingId});
   final String bookingId;
 
   @override
+  State<ReviewScreen> createState() => _ReviewScreenState();
+}
+
+class _ReviewScreenState extends State<ReviewScreen> {
+  int _attempt = 0;
+
+  @override
   Widget build(BuildContext context) {
-    return liveProvider<Booking>(() => BookingRepo.watch(bookingId), child: const _ReviewForm());
+    return StreamProvider<LiveData<Booking?>>(
+      key: ValueKey('${widget.bookingId}#$_attempt'),
+      create: (_) => BookingRepository.watchBooking(widget.bookingId).asLive(),
+      initialData: const LiveData.loading(),
+      catchError: (_, e) => LiveData.failed(e),
+      child: _ReviewForm(onRetry: () => setState(() => _attempt++)),
+    );
   }
 }
 
 class _ReviewForm extends StatefulWidget {
-  const _ReviewForm();
+  const _ReviewForm({required this.onRetry});
+  final VoidCallback onRetry;
 
   @override
   State<_ReviewForm> createState() => _ReviewFormState();
@@ -62,7 +76,7 @@ class _ReviewFormState extends State<_ReviewForm> {
     if (!_form.currentState!.validate()) return;
     setState(() => _sending = true);
     try {
-      await ReviewRepo.submit(
+      await ReviewRepository.submit(
         booking: b,
         clientName: context.read<SessionProvider>().user?.name ?? b.clientName,
         rating: _rating,
@@ -81,10 +95,29 @@ class _ReviewFormState extends State<_ReviewForm> {
 
   @override
   Widget build(BuildContext context) {
-    final live = context.watch<Live<Booking>>();
+    final live = context.watch<LiveData<Booking?>>();
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Rate & review', 'قيّمي'))),
-      body: live.when(data: (b) {
+      body: switch (live.status) {
+        LiveStatus.loading => const SkeletonList(count: 3),
+        LiveStatus.failed => ErrorState(error: live.error ?? 'Unknown error', onRetry: widget.onRetry),
+        LiveStatus.ready => live.data == null
+            ? EmptyState(
+                icon: Icons.search_off,
+                title: context.tr('Booking not found', 'الحجز مش موجود'),
+              )
+            : Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: _body(context, live.data!),
+                ),
+              ),
+      },
+    );
+  }
+
+  Widget _body(BuildContext context, Booking b) {
+    {
         if (b.reviewed) {
           return EmptyState(
             icon: Icons.check_circle_outline,
@@ -116,7 +149,7 @@ class _ReviewFormState extends State<_ReviewForm> {
               Center(
                 child: Text(
                   context.tr('How was ${b.artistName}?', '${b.artistName} كانت إزاي؟'),
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
+                  style: ZType.display(size: 24, color: Theme.of(context).colorScheme.onSurface),
                 ),
               ),
               Center(
@@ -139,7 +172,7 @@ class _ReviewFormState extends State<_ReviewForm> {
                         duration: const Duration(milliseconds: 200),
                         child: Icon(
                           i <= _rating ? Icons.star_rounded : Icons.star_outline_rounded,
-                          color: ZColors.gold,
+                          color: ZColors.star,
                         ),
                       ),
                     ),
@@ -222,7 +255,6 @@ class _ReviewFormState extends State<_ReviewForm> {
             ],
           ),
         );
-      }),
-    );
+    }
   }
 }

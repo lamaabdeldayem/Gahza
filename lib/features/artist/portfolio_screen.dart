@@ -6,17 +6,18 @@
 //  * the tags feed the client's AI look matcher
 //  * tap a photo to fix its tags or delete it
 // The grid listens to a StreamProvider, so it updates live.
-import 'package:material_ui/material_ui.dart';
+// Fills the Portfolio tab that main left as "coming soon".
+import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/l10n.dart';
-import '../../core/live.dart';
+import '../../core/live_data.dart';
 import '../../core/widgets.dart';
 import '../../models/artist.dart';
 import '../../providers/session_provider.dart';
-import '../../services/artist_repo.dart';
+import '../../repositories/artist_repository.dart';
 import '../../services/storage_service.dart';
 
 class PortfolioScreen extends StatefulWidget {
@@ -60,7 +61,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
 
     setState(() => _pending++);
     try {
-      final r = await ArtistRepo.addPortfolioPhoto(_uid, file);
+      final r = await ArtistRepository.addPortfolioPhoto(_uid, file);
       if (!mounted) return;
       if (r.aiError != null) {
         showSnack(context,
@@ -80,10 +81,32 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
     }
   }
 
+  int _attempt = 0;
+
   @override
   Widget build(BuildContext context) {
-    final live = context.watch<Live<List<PortfolioItem>>>();
-    final profile = context.watch<Live<ArtistProfile>>().data;
+    final uid = context.select<SessionProvider, String?>((s) => s.uid) ?? '';
+    return MultiProvider(
+      key: ValueKey('$uid#$_attempt'),
+      providers: [
+        StreamProvider<LiveData<List<PortfolioItem>>>(
+          create: (_) => ArtistRepository.watchPortfolio(uid).asLive(),
+          initialData: const LiveData.loading(),
+          catchError: (_, e) => LiveData.failed(e),
+        ),
+        StreamProvider<LiveData<ArtistProfile?>>(
+          create: (_) => ArtistRepository.watchArtist(uid).asLive(),
+          initialData: const LiveData.loading(),
+          catchError: (_, e) => LiveData.failed(e),
+        ),
+      ],
+      child: Builder(builder: _page),
+    );
+  }
+
+  Widget _page(BuildContext context) {
+    final live = context.watch<LiveData<List<PortfolioItem>>>();
+    final profile = context.watch<LiveData<ArtistProfile?>>().data;
 
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Portfolio', 'أعمالي'))),
@@ -92,9 +115,19 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
         icon: const Icon(Icons.add_a_photo_outlined),
         label: Text(context.tr('Add photo', 'إضافة صورة')),
       ),
-      body: live.when(
-        loading: const _GridSkeleton(),
-        data: (items) {
+      body: switch (live.status) {
+        LiveStatus.loading => const _GridSkeleton(),
+        LiveStatus.failed => ErrorState(
+            error: live.error ?? 'Unknown error',
+            onRetry: () => setState(() => _attempt++),
+          ),
+        LiveStatus.ready => _grid(context, live.data ?? const [], profile),
+      },
+    );
+  }
+
+  Widget _grid(BuildContext context, List<PortfolioItem> items, ArtistProfile? profile) {
+    {
           if (items.isEmpty && _pending == 0) {
             return EmptyState(
               icon: Icons.photo_library_outlined,
@@ -141,9 +174,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
               ),
             ],
           );
-        },
-      ),
-    );
+    }
   }
 }
 
@@ -374,7 +405,7 @@ class _PhotoSheetState extends State<_PhotoSheet> {
       ),
     );
     if (ok != true || !mounted) return;
-    await _run(() => ArtistRepo.deletePhoto(widget.uid, widget.item),
+    await _run(() => ArtistRepository.deletePhoto(widget.uid, widget.item),
         context.trRead('Photo deleted', 'الصورة اتمسحت'));
   }
 
@@ -449,7 +480,7 @@ class _PhotoSheetState extends State<_PhotoSheet> {
                 onPressed: _busy || !_changed
                     ? null
                     : () => _run(
-                          () => ArtistRepo.setPhotoTags(widget.uid, item.id, _tags.toList()),
+                          () => ArtistRepository.setPhotoTags(widget.uid, item.id, _tags.toList()),
                           context.trRead('Tags saved', 'التاجز اتحفظت'),
                         ),
                 child: Text(context.tr('Save tags', 'حفظ التاجز')),

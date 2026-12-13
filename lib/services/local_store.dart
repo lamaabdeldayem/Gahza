@@ -9,7 +9,6 @@ class LocalStore {
   static const _settings = 'settings';
   static const _drafts = 'drafts';
   static const _favorites = 'favorites';
-  static const _cache = 'cache';
 
   static Future<void> init() async {
     await Hive.initFlutter();
@@ -17,12 +16,8 @@ class LocalStore {
       Hive.openBox<dynamic>(_settings),
       Hive.openBox<dynamic>(_drafts),
       Hive.openBox<dynamic>(_favorites),
-      Hive.openBox<dynamic>(_cache),
     ]);
   }
-
-  /// Cached AI answers (review summaries), so they aren't paid for twice.
-  static Box<dynamic> get cache => Hive.box<dynamic>(_cache);
 
   static Box<dynamic> get settings => Hive.box<dynamic>(_settings);
   static Box<dynamic> get drafts => Hive.box<dynamic>(_drafts);

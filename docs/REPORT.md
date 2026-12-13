@@ -14,169 +14,144 @@ client's dream look to artists whose portfolios show that style.
 Flutter app ──► Firebase Auth            (email / Google, persistent session)
    │       ──► Cloud Firestore          (all app data, live streams)
    │       ──► Firebase Storage         (photos)
-   │       ──► Firebase AI Logic        (Gemini: vision + text)
-   │       ──► OSRM / Nominatim (REST)  (routes, ETA, reverse geocoding)
+   │       ──► Firebase AI Logic        (Gemini vision)
+   │       ──► Nominatim (REST)         (GPS position → street address)
    │       ◄── FCM                      (push)
-Cloud Functions (Node 22) ── Firestore triggers ──► FCM, ratings, booked days
+Cloud Functions (Node 22) ── Firestore triggers ──► FCM, artist ratings, reminders
 ```
-
-The app has four layers:
 
 | Layer | Contents |
 |---|---|
-| `models/` | Plain Dart classes with `fromDoc` / `toMap` |
-| `services/` | All I/O. `Db` (typed collection refs), `AuthService`, `ArtistRepo`, `BookingRepo`, `ReviewRepo`, `StorageService`, `AiService`, `RouteService`, `LocationService`, `PushService`, `LocalStore` (Hive) |
-| `providers/` | State. `ChangeNotifier`s for session, settings, search filters and AI look, and favourites. `StreamProvider` scopes that wrap each role's shell |
-| `features/` | Screens grouped by role (client, artist, admin) and shared booking screens |
+| `models/` | Plain Dart classes with `fromDoc` / `toMap`; `BookingFlow` holds the workflow's allowed transitions |
+| `repositories/` | All Firestore reads and writes, grouped by feature: `ArtistRepository`, `BookingRepository`, `ChatRepository`, `ReviewRepository` |
+| `services/` | Everything else that does I/O: `AuthService`, `StorageService`, `AiService` (Gemini), `AddressService` (GPS + Nominatim), `PushService` (FCM), `LocalStore` (Hive) |
+| `providers/` | `SessionProvider` (auth state, user document, role) and `SettingsProvider` (theme, language) |
+| `features/` | Screens grouped by role (client, artist, admin) plus shared booking and chat screens |
 
-Business rules that don't touch Firebase live in `core/` as pure functions:
-pricing, look-match ranking, search filters and card checks. This keeps them
-unit-testable.
-
-**State management.** A `StreamProvider<Live<T>>` exposes every live Firestore
-stream. `Live` is a three-state value (loading, data, error), and
-`Live.when()` renders a skeleton, the content, or an error state with retry,
-so every screen handles all three states the same way. Shell-level scopes
-share streams across tabs:
-
-- `ClientScope`: the client's bookings and the artist catalogue.
-- `ArtistScope`: the artist's profile, portfolio and bookings.
-- `AdminScope`: all artists and reported reviews.
-
-Screens with route parameters create their own providers: `/booking/:id`,
-its chat, and `/artists/:id`.
+**State management.** App state lives in `ChangeNotifier`s: `SessionProvider`
+and `SettingsProvider` for the whole app, and `DiscoverFilters` for the search
+filters on Discover. Every live Firestore stream is
+exposed through a `StreamProvider<LiveData<T>>`. `LiveData` has three states
+(loading, ready, failed), so each screen shows a skeleton, the content, or an
+error with *Try again* in the same way. Retrying rebuilds the provider with a
+new key, which re-subscribes to the stream.
 
 **Navigation.** go_router with `StatefulShellRoute` gives each role its own
 tabs, each with its own back stack. The `redirect` guard sends signed-out
-users to the auth screens and new accounts to role selection, and keeps each
-role in its own area. Only clients can open `/booking/:id/review` and only
-artists can open `/booking/:id/scan`. Push notifications deep-link to
-`/booking/:id`.
+users to the auth screens and new accounts to role selection.
+`AppRoutes.canAccess` keeps each role in its own area: only clients open
+`/match` and `/booking/:id/review`, only artists open the portfolio and
+`/booking/:id/scan`. Push notifications deep-link to `/booking/:id` and
+`/chat/:id`.
 
 ## 2. Data model (Firestore)
 
 | Collection | Key fields | Who writes |
 |---|---|---|
 | `users/{uid}` | role, name, phone, photoUrl, fcmTokens | the user (role is fixed after sign-up) |
-| `artists/{uid}` | services[], areas[], occasions[], travelFee, location, styleTags[], tagCounts, blockedDates[], **bookedDates[]**, rating, reviewCount, verified | the artist; Functions (rating, bookedDates); admin (verified) |
+| `artists/{uid}` | services[], areas[], occasions[], travelFee, location, styleTags[], coverUrl, blockedDates[], rating, reviewCount, verified | the artist; Functions (rating); admin (verified) |
 | `artists/{uid}/portfolio/{id}` | url, AI tags[], caption | the artist |
-| `occasions/{id}` | the client's event: date, location, people[], reference look, **qrCode** (check-in secret) | the client only |
-| `bookings/{id}` | clientId, artistId, status, people[], estimate, price, offers[], travelFee, distanceKm, deposit, **qrHash**, brief, ETA, statusTimes | both parties, by workflow step |
+| `bookings/{id}` | clientId, artistId, status, people[], place, estimate, offers[], deposit, qrCode, statusTimes | both parties, by workflow step |
 | `bookings/{id}/messages/{id}` | senderId, text or imageUrl | both parties |
-| `reviews/{bookingId}` | rating, text, photoUrls[], reported, hidden | the client of a completed booking; admin moderates |
+| `reviews/{bookingId}` | rating, text, photoUrls[], reported, hidden | the client of a completed booking; anyone reports; admin moderates |
 
 Booking documents copy the names and photos of both parties, so lists render
-without extra reads. This matters because the security rules stop an artist
-from reading the client's `users` document. Using the booking id as the
-review id enforces one review per booking.
+without extra reads. Using the booking id as the review id enforces one
+review per booking.
 
 ## 3. Booking workflow and security
 
 ```
 requested ─► offered ◄─► countered ─► confirmed (deposit) ─► on_the_way ─► arrived (QR) ─► completed ─► review
-    └─► declined                └──────────► cancelled (client, until confirmed)
+    └─► declined                └──────────► cancelled (client, before "on the way")
 ```
 
 `firestore.rules` enforces the workflow as well as reads and writes:
 
-- Each party may only make its own transitions. Only the artist can offer,
-  decline or check in, and only the client can confirm, counter or cancel.
-  Neither can change `clientId`, `artistId` or `qrHash`.
-- **QR check-in cannot be faked.** The secret is stored only on the client's
-  `occasions` document, which the artist can't read. The booking stores its
-  SHA-256 hash. The `on_the_way → arrived` transition is only accepted if the
-  submitted `checkInCode` satisfies
-  `hashing.sha256(code).toHexString().lower() == qrHash`. An artist can
-  therefore only mark a visit as arrived after scanning the code on the
-  client's phone.
-- Artists cannot change their own `rating`, `reviewCount`, `verified` or
-  `bookedDates`. Users cannot change their role or make themselves admin.
-- Only the client of a completed booking can review it, once. Anyone can
-  report a review, and only an admin can hide it.
+- Each party may only make its own transitions (`BookingFlow` mirrors them in
+  the app). Only the artist can offer, decline, check in and complete; only
+  the client can confirm, counter or cancel. Neither can change `clientId`
+  or `artistId`.
+- **QR check-in.** When the client confirms, the booking shows a QR code of a
+  random 16-character code. On the day the artist taps *I'm on my way*, then
+  scans the client's QR with the camera (`mobile_scanner`), or types the code
+  printed under it. The app only moves the booking to *arrived* when the code
+  matches.
+- Artists cannot change their own `rating`, `reviewCount` or `verified`.
+  Users cannot change their role or make themselves admin.
+- Only the client of a completed booking can review it, once. Any signed-in
+  user can report a review; only an admin can hide it or dismiss the report.
+
+The rules have their own test suite (`rules-tests/`), run against the
+Firebase emulators.
 
 The Cloud Functions handle everything that needs server trust:
 
 - Push notifications on each status change, chat message and new review,
   plus a scheduled day-before reminder.
-- Recomputing an artist's rating when reviews are written or hidden.
-- Maintaining `bookedDates`, which prevents **double bookings**. A client
-  can't read another client's bookings, so the server marks confirmed days
-  as unavailable for everyone.
+- Recomputing an artist's rating and review count whenever a review is
+  written or hidden. Clients see the new rating live on the profile.
 
 ## 4. API integrations
 
 | API | Used for | Notes |
 |---|---|---|
-| Gemini via Firebase AI Logic | 4 AI features (below) | No API key in the app |
-| OSRM `route/v1/driving` (REST) | Distance and drive time between artist and venue → travel fee (`Pricing.travelFee`) and the live "arriving around…" ETA | Keyless. Duration × 1.5 for Cairo traffic. If OSRM fails, falls back to straight-line distance × 1.3 at 30 km/h |
-| Nominatim `reverse` (REST) | Turns the client's GPS fix into a street address in the booking form | Keyless, sends a generic User-Agent |
-| OpenStreetMap tiles | Venue map on the booking screen (flutter_map) | — |
-| FCM | Push notifications (sent by Cloud Functions) | Tokens stored on `users/{uid}`; dead tokens are pruned |
+| Gemini via Firebase AI Logic | Portfolio auto-tagging and the look matcher | No API key in the app |
+| Nominatim `GET /reverse` (REST, `http`) | *Use my current location* in the booking form: the GPS position becomes a street address the client can complete | Keyless. If Nominatim fails, the client types the address |
+| FCM | Push notifications, sent by Cloud Functions | Tokens are stored on `users/{uid}` |
 
 No secrets are committed. `firebase_options.dart` and
 `google-services.json` contain only public identifiers.
 
 ## 5. AI
 
-All four features sit inside the booking workflow. None of them is a
-standalone chatbot.
+Both AI features sit inside the booking workflow. Neither is a standalone
+chatbot.
 
-1. **Portfolio auto-tagging (core).** When an artist uploads a photo, Gemini
-   vision returns JSON constrained by a `responseSchema` whose `tags` field is
-   an **enum of 30 style tags** (e.g. "soft glam", "winged liner",
-   "low bun"). The model therefore cannot invent tags. The tags are stored on
-   the photo and aggregated into `artists.styleTags`. If tagging fails, the
+1. **Portfolio auto-tagging.** When an artist adds a photo (camera or
+   gallery), the upload to Storage and the Gemini call run in parallel. Gemini
+   returns JSON constrained by a `responseSchema` whose `tags` field is an
+   **enum of 30 style tags** (e.g. "soft glam", "winged liner", "low bun"),
+   so the model cannot invent tags. The tags are saved on the photo and merged
+   into `artists.styleTags`. If tagging fails, or the photo shows no look, the
    photo is still saved and the artist can tag it by hand.
-2. **Look matcher (core).** The client uploads a reference photo and the same
-   tagging call runs on it. `LookMatcher.rank` scores each artist by the share
-   of the look's tags found in their portfolio, breaking ties by verified
-   status, rating and portfolio size. The client can edit the tags, and the
-   look carries over into the booking form.
-3. **Smart booking brief.** When a request is sent, Gemini receives the
-   people, services, times, notes, style tags, the artist's price list and the
-   reference photo. It returns a structured brief (look, hair, timeline,
-   minutes, a fair price range and a tip), which is saved on the booking for
-   the artist. The artist can regenerate it.
-4. **Review summary.** An LLM summary of an artist's reviews, in English or
-   Egyptian Arabic, cached in Hive per review count so it isn't regenerated
-   on every visit.
+2. **Look matcher (`/match`).** The client uploads a reference photo (for
+   example a Pinterest screenshot) and the same tagging call runs on it.
+   `LookMatcher.rank` scores each artist by the share of the look's tags found
+   in their portfolio, breaking ties by verified status, rating and number of
+   reviews. The client can edit the tags; the results show the match % and the
+   shared tags on each artist card.
 
-All JSON parsing is defensive (unknown tags are dropped, empty answers
-throw) and unit-tested.
+JSON parsing is defensive (unknown tags are dropped, empty answers throw)
+and unit-tested.
 
 ## 6. Key decisions
 
-- **One booking per artist, one occasion per client event.** The occasion
-  holds the client-private data, including the QR secret. The booking is the
-  shared contract between the two parties. This keeps the rules simple and
-  makes the QR hash design possible.
+- **One booking per artist.** A group booking (bride + mother + bridesmaids)
+  is one booking with a `people[]` list. Each person has their own services
+  and time, so the artist prices the whole job at once.
 - **Filtering happens on the phone.** One region's freelance catalogue is
-  small, so Discover streams all artists once and filters in memory. Filter
+  small, so Discover streams the artists once and filters in memory. Filter
   changes are instant and need no composite indexes.
-- **Simulated deposit (20%) with a 12% commission.** The deposit is the
-  revenue model in action. It is held until the QR check-in and released when
-  the booking is completed. The card form validates numbers with a Luhn check
-  and charges nothing.
-- **Keyless REST services** (OSRM, Nominatim, OSM tiles), so the repository
-  holds no API keys.
-- **Offline-friendly.** Firestore caches data. Hive stores booking drafts,
-  chat drafts, favourites and AI summaries, so the form and the Favorites tab
-  work without a connection.
+- **Simulated deposit.** Confirming an offer records a deposit on the
+  booking. It shows the business model without handling real payments.
+- **Offline-friendly.** Firestore caches data. Hive stores the theme and
+  language, booking request drafts and favourite artists, so an unfinished
+  request and the Favorites tab survive closing the app.
 - **Bilingual.** Every string has English and Egyptian Arabic, with RTL
-  layout handled by `Directional` widgets.
+  layout handled by directional widgets.
 
 ## 7. Testing
 
 `test/` holds unit tests for:
 
-- the pricing rules (group estimate, travel fee, deposit and commission)
-- look-match ranking
-- search filters
-- card validation
-- booking state helpers and ETA
-- the QR hash, which must match the format the rules compute
-- the OSRM and Nominatim parsers
-- the Gemini JSON parsers
+- the booking flow transitions and booking drafts
+- chat logic and notification deep links
+- discover filters and navigation guards
+- validators and models
+- look-match ranking and the QR code check
+- the Gemini and Nominatim parsers
 
-The README's two-account demo script walks through the whole workflow,
-including the security rules, on two phones.
+`rules-tests/` checks the Firestore and Storage security rules against the
+emulators. The README's two-account demo script walks through the whole
+workflow on two devices.

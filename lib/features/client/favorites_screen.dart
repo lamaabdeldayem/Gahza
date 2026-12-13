@@ -1,76 +1,74 @@
 // lib/features/client/favorites_screen.dart
 //
-// Favourite artists from the Hive cache (requirement I): opens instantly,
-// even offline.
+// Saved artists, read straight from Hive (requirement I): opens instantly and
+// still shows the list with no internet.
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
+import '../../core/format.dart';
 import '../../core/l10n.dart';
 import '../../core/widgets.dart';
-import '../../providers/favorites_provider.dart';
-import '../common/booking_widgets.dart';
+import '../../services/local_store.dart';
+import 'artist_widgets.dart';
 
 class FavoritesScreen extends StatelessWidget {
   const FavoritesScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final favs = context.watch<FavoritesProvider>().all;
     return Scaffold(
-      appBar: AppBar(title: Text(context.tr('Favorites', 'المفضلة'))),
-      body: favs.isEmpty
-          ? EmptyState(
+      appBar: AppBar(title: Text(context.tr('Favourites', 'المفضلة'))),
+      body: ValueListenableBuilder<Box<dynamic>>(
+        valueListenable: LocalStore.favorites.listenable(),
+        builder: (context, box, _) {
+          if (box.isEmpty) {
+            return EmptyState(
               icon: Icons.favorite_border,
-              title: context.tr('No favorites yet', 'مفيش مفضلة لسه'),
-              message: context.tr('Tap ♡ on an artist to keep her here.', 'دوسي ♡ على أي أرتست عشان تحفظيها هنا.'),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: favs.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (_, i) {
-                final f = favs[i];
-                return Dismissible(
-                  key: ValueKey(f.uid),
-                  direction: DismissDirection.endToStart,
-                  background: Container(
-                    alignment: AlignmentDirectional.centerEnd,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.error,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Icon(Icons.delete_outline, color: Colors.white),
+              title: context.tr('No favourites yet', 'لسه مفيش مفضلة'),
+              message: context.tr('Tap ♥ on an artist to save her here.',
+                  'دوسي ♥ على أي أرتست عشان تتحفظ هنا.'),
+              action: FilledButton(
+                onPressed: () => context.go('/client/discover'),
+                child: Text(context.tr('Discover artists', 'اكتشفي الأرتستات')),
+              ),
+            );
+          }
+          final ids = box.keys.cast<String>().toList();
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: ids.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, i) {
+              final id = ids[i];
+              final card = Map<String, dynamic>.from(box.get(id) as Map);
+              final name = (card['name'] ?? '') as String;
+              final rating = (card['rating'] as num? ?? 0).toDouble();
+              final count = (card['reviewCount'] as num? ?? 0).toInt();
+              final priceFrom = (card['priceFrom'] as num? ?? 0);
+              return Card(
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                  leading: ArtistPhoto(url: card['photoUrl'] as String?, name: name, size: 52),
+                  title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    '${count == 0 ? context.tr('New', 'جديدة') : '★ ${rating.toStringAsFixed(1)}'}'
+                    ' · ${context.tr('from ${egp(priceFrom)}', 'من ${egp(priceFrom)}')}',
                   ),
-                  onDismissed: (_) => context.read<FavoritesProvider>().remove(f.uid),
-                  child: Card(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      onTap: () => context.push('/artists/${f.uid}'),
-                      leading: Avatar(url: f.photoUrl, name: f.name, radius: 26),
-                      title: Row(children: [
-                        Flexible(
-                          child: Text(f.name,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w800)),
-                        ),
-                        if (f.verified) ...[const SizedBox(width: 4), const VerifiedBadge(size: 16)],
-                      ]),
-                      subtitle: Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Row(children: [
-                          RatingLabel(rating: f.rating, count: f.reviewCount),
-                          const Spacer(),
-                          if (f.priceFrom > 0) Text('${context.tr('from', 'من')} ${egp(f.priceFrom)}'),
-                        ]),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                    ),
+                  trailing: IconButton(
+                    tooltip: context.tr('Remove', 'شيلي'),
+                    icon: const Icon(Icons.favorite),
+                    color: Theme.of(context).colorScheme.primary,
+                    onPressed: () => box.delete(id),
                   ),
-                );
-              },
-            ),
+                  onTap: () => context.push('/artist/$id'),
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }

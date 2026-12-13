@@ -20,7 +20,7 @@ class LookMatcher {
   LookMatcher._();
 
   /// Artists with at least one shared tag, best first. Ties go to the
-  /// verified, better-rated artist with the bigger portfolio.
+  /// verified, better-rated, more-reviewed artist.
   static List<LookMatch> rank(List<String> lookTags, List<ArtistProfile> artists) {
     if (lookTags.isEmpty) return const [];
     final wanted = lookTags.toSet();
@@ -40,7 +40,7 @@ class LookMatcher {
       if (x.artist.verified != y.artist.verified) return x.artist.verified ? -1 : 1;
       final r = y.artist.rating.compareTo(x.artist.rating);
       if (r != 0) return r;
-      return y.artist.portfolioCount.compareTo(x.artist.portfolioCount);
+      return y.artist.reviewCount.compareTo(x.artist.reviewCount);
     });
     return out;
   }

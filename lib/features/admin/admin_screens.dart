@@ -3,19 +3,54 @@
 // Admin role: verify artists (the ✓ badge clients filter on) and moderate
 // reported reviews. Admin accounts are made in the Firebase console (set
 // users/{uid}.role = "admin"); the rules let only admins change
-// `verified` and hide reviews. Data comes from AdminScope's StreamProviders.
+// `verified` and hide reviews. Each screen reads a StreamProvider<LiveData>.
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n.dart';
-import '../../core/live.dart';
+import '../../core/live_data.dart';
+import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/artist.dart';
 import '../../models/review.dart';
-import '../../services/artist_repo.dart';
-import '../../services/review_repo.dart';
-import '../common/booking_widgets.dart';
+import '../../repositories/artist_repository.dart';
+import '../../repositories/review_repository.dart';
+
+/// Wraps the builder in a `StreamProvider<LiveData<T>>` and switches on its status.
+class _Live<T> extends StatefulWidget {
+  const _Live({required this.stream, required this.builder});
+  final Stream<T> Function() stream;
+  final Widget Function(BuildContext context, T data) builder;
+
+  @override
+  State<_Live<T>> createState() => _LiveState<T>();
+}
+
+class _LiveState<T> extends State<_Live<T>> {
+  int _attempt = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamProvider<LiveData<T>>(
+      key: ValueKey(_attempt),
+      create: (_) => widget.stream().asLive(),
+      initialData: const LiveData.loading(),
+      catchError: (_, e) => LiveData.failed(e),
+      child: Builder(builder: (context) {
+        final live = context.watch<LiveData<T>>();
+        return switch (live.status) {
+          LiveStatus.loading => const SkeletonList(),
+          LiveStatus.failed => ErrorState(
+              error: live.error ?? 'Unknown error',
+              onRetry: () => setState(() => _attempt++),
+            ),
+          LiveStatus.ready => widget.builder(context, live.data as T),
+        };
+      }),
+    );
+  }
+}
 
 class AdminArtistsScreen extends StatefulWidget {
   const AdminArtistsScreen({super.key});
@@ -29,7 +64,7 @@ class _AdminArtistsScreenState extends State<AdminArtistsScreen> {
 
   Future<void> _set(ArtistProfile a, bool v) async {
     try {
-      await ArtistRepo.setVerified(a.uid, v);
+      await ArtistRepository.setVerified(a.uid, v);
       if (mounted) {
         showSnack(context, v
             ? context.trRead('${a.displayName} is verified', '${a.displayName} اتوثّقت')
@@ -42,7 +77,6 @@ class _AdminArtistsScreenState extends State<AdminArtistsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final live = context.watch<Live<List<ArtistProfile>>>();
     return Scaffold(
       appBar: AppBar(
         title: Text(context.tr('Verify artists', 'توثيق الأرتستس')),
@@ -61,9 +95,11 @@ class _AdminArtistsScreenState extends State<AdminArtistsScreen> {
           ),
         ),
       ),
-      body: live.when(data: (all) {
+      body: _Live<List<ArtistProfile>>(
+          stream: ArtistRepository.watchAllArtists,
+          builder: (context, all) {
         final list = (_pendingOnly ? all.where((a) => !a.verified).toList() : [...all])
-          ..sort((a, b) => b.portfolioCount.compareTo(a.portfolioCount));
+          ..sort((a, b) => b.styleTags.length.compareTo(a.styleTags.length));
         if (list.isEmpty) {
           return EmptyState(
             icon: Icons.verified_outlined,
@@ -76,7 +112,7 @@ class _AdminArtistsScreenState extends State<AdminArtistsScreen> {
           separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (_, i) {
             final a = list[i];
-            final ready = a.services.isNotEmpty && a.portfolioCount >= 3 && a.bio.isNotEmpty;
+            final ready = a.services.isNotEmpty && a.coverUrl != null && a.bio.isNotEmpty;
             return Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
@@ -95,11 +131,14 @@ class _AdminArtistsScreenState extends State<AdminArtistsScreen> {
                                 child: Text(a.displayName.isEmpty ? '—' : a.displayName,
                                     style: const TextStyle(fontWeight: FontWeight.w800)),
                               ),
-                              if (a.verified) ...[const SizedBox(width: 4), const VerifiedBadge(size: 16)],
+                              if (a.verified) ...[
+                                const SizedBox(width: 4),
+                                const Icon(Icons.verified, size: 16, color: ZColors.rosewood),
+                              ],
                             ]),
                             Text(
                               '${a.services.length} ${context.tr('services', 'خدمات')} · '
-                              '${a.portfolioCount} ${context.tr('photos', 'صور')} · '
+                              '${a.styleTags.length} ${context.tr('styles', 'ستايل')} · '
                               '${a.areas.take(2).join(', ')}',
                               style: TextStyle(color: Theme.of(context).hintColor, fontSize: 13),
                             ),
@@ -112,15 +151,15 @@ class _AdminArtistsScreenState extends State<AdminArtistsScreen> {
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
-                          context.tr('Profile incomplete (needs bio, services, 3+ photos)',
-                              'البروفايل ناقص (محتاج نبذة وخدمات و٣ صور)'),
+                          context.tr('Profile incomplete (needs bio, services and portfolio photos)',
+                              'البروفايل ناقص (محتاج نبذة وخدمات وصور أعمال)'),
                           style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12),
                         ),
                       ),
                     Align(
                       alignment: AlignmentDirectional.centerEnd,
                       child: TextButton(
-                        onPressed: () => context.push('/artists/${a.uid}'),
+                        onPressed: () => context.push('/artist/${a.uid}'),
                         child: Text(context.tr('View profile', 'شوفي البروفايل')),
                       ),
                     ),
@@ -149,10 +188,11 @@ class AdminReviewsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final live = context.watch<Live<List<Review>>>();
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Reported reviews', 'تقييمات متبلّغ عنها'))),
-      body: live.when(data: (list) {
+      body: _Live<List<Review>>(
+          stream: ReviewRepository.watchReported,
+          builder: (context, list) {
         if (list.isEmpty) {
           return EmptyState(
             icon: Icons.flag_outlined,
@@ -175,7 +215,8 @@ class AdminReviewsScreen extends StatelessWidget {
                       Expanded(
                         child: Text(r.clientName, style: const TextStyle(fontWeight: FontWeight.w800)),
                       ),
-                      Stars(rating: r.rating.toDouble()),
+                      Text('★' * r.rating,
+                          style: ZType.ui(size: 13, weight: FontWeight.w700, color: ZColors.star)),
                     ]),
                     const SizedBox(height: 6),
                     Text(r.text.isEmpty ? '—' : r.text),
@@ -195,16 +236,16 @@ class AdminReviewsScreen extends StatelessWidget {
                     const SizedBox(height: 8),
                     Wrap(spacing: 8, children: [
                       TextButton(
-                        onPressed: () => context.push('/artists/${r.artistId}'),
+                        onPressed: () => context.push('/artist/${r.artistId}'),
                         child: Text(context.tr('Artist', 'الأرتست')),
                       ),
                       OutlinedButton(
-                        onPressed: () => _do(context, () => ReviewRepo.dismissReport(r.id),
+                        onPressed: () => _do(context, () => ReviewRepository.dismissReport(r.id),
                             context.trRead('Report dismissed', 'البلاغ اترفض')),
                         child: Text(context.tr('Keep review', 'سيبي التقييم')),
                       ),
                       FilledButton(
-                        onPressed: () => _do(context, () => ReviewRepo.hide(r.id),
+                        onPressed: () => _do(context, () => ReviewRepository.hide(r.id),
                             context.trRead('Review hidden – rating updated', 'التقييم اتخفى – الريتنج اتحدث')),
                         child: Text(context.tr('Hide review', 'اخفي التقييم')),
                       ),

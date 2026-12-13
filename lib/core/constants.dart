@@ -1,7 +1,7 @@
 // lib/core/constants.dart
 //
 // Fixed catalogues shared by the UI, the AI prompts and Firestore.
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 class OccasionType {
   const OccasionType(this.id, this.en, this.ar, this.emoji);

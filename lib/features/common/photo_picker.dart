@@ -1,8 +1,11 @@
 // lib/features/common/photo_picker.dart
 //
 // Camera or gallery (requirement G). Returns null if the user cancels.
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:material_ui/material_ui.dart';
+
+import 'dart:io';
 
 import '../../core/l10n.dart';
 import '../../core/widgets.dart';
@@ -64,4 +67,19 @@ void openPhoto(BuildContext context, String url, {String? caption}) {
       ),
     ),
   ));
+}
+
+/// Preview of a photo the user just picked. On the web image_picker gives a
+/// blob: URL instead of a file path.
+class PickedImage extends StatelessWidget {
+  const PickedImage(this.path, {super.key, this.width, this.height, this.fit = BoxFit.cover});
+  final String path;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) => kIsWeb
+      ? Image.network(path, width: width, height: height, fit: fit)
+      : Image.file(File(path), width: width, height: height, fit: fit);
 }

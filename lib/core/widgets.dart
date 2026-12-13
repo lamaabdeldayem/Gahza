@@ -2,10 +2,7 @@
 //
 // Shared UI states (requirement A): skeleton loaders, empty and error
 // states with retry, avatars, section headers.
-import 'dart:io';
-
-import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 /// Pulsing grey block used to build skeleton loaders.
 class Skeleton extends StatefulWidget {
@@ -208,19 +205,4 @@ void showSnack(BuildContext context, String message, {bool error = false}) {
       content: Text(message),
       backgroundColor: error ? Theme.of(context).colorScheme.error : null,
     ));
-}
-
-/// Preview of a photo the user just picked. On the web image_picker gives a
-/// blob: URL instead of a file path.
-class PickedImage extends StatelessWidget {
-  const PickedImage(this.path, {super.key, this.width, this.height, this.fit = BoxFit.cover});
-  final String path;
-  final double? width;
-  final double? height;
-  final BoxFit fit;
-
-  @override
-  Widget build(BuildContext context) => kIsWeb
-      ? Image.network(path, width: width, height: height, fit: fit)
-      : Image.file(File(path), width: width, height: height, fit: fit);
 }

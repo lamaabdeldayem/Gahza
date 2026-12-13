@@ -134,17 +134,20 @@ class Booking {
     this.depositAmount = 0,
     this.depositPaid = false,
     this.depositReleased = false,
-    this.qrHash = '',
+    this.qrCode = '',
     this.reviewed = false,
     this.createdAt,
     this.updatedAt,
     this.statusTimes = const {},
+    this.place = 'home',
     this.estimateMin = 0,
     this.estimateMax = 0,
-    this.workMinutes = 0,
-    this.distanceKm,
-    this.etaMinutes,
-    this.etaAt,
+    this.cancelReason,
+    this.declineReason,
+    this.lastMessageText,
+    this.lastMessageSenderId,
+    this.lastMessageAt,
+    this.chatRead = const {},
   });
 
   final String id;
@@ -176,10 +179,8 @@ class Booking {
   final bool depositPaid;
   final bool depositReleased;
 
-  /// SHA-256 of the check-in secret. The secret itself lives only on the
-  /// client's occasion doc (occasions/{occasionId}.qrCode), which the artist
-  /// can't read; the rules check the scanned code against this hash.
-  final String qrHash;
+  /// Secret shown as a QR code on the client's phone; the artist scans it.
+  final String qrCode;
   final bool reviewed;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -187,39 +188,41 @@ class Booking {
   /// When each status was reached: {'confirmed': DateTime, ...}
   final Map<String, DateTime> statusTimes;
 
-  /// Price range from the artist's menu when the request was sent.
+  /// 'home' or 'venue' (location.place).
+  final String place;
+
+  /// Price range the client saw when sending the request.
   final double estimateMin;
   final double estimateMax;
+  final String? cancelReason;
+  final String? declineReason;
 
-  /// Total working minutes for the whole group.
-  final int workMinutes;
+  // Chat summary, written together with each message (see ChatRepository).
+  final String? lastMessageText;
+  final String? lastMessageSenderId;
+  final DateTime? lastMessageAt;
 
-  /// Driving distance from the artist's base to the venue (OSRM).
-  final double? distanceKm;
+  /// uid -> when that person last opened the chat.
+  final Map<String, DateTime> chatRead;
 
-  /// Set when the artist taps "On my way": minutes to arrive, from when.
-  final int? etaMinutes;
-  final DateTime? etaAt;
+  bool get hasMessages => lastMessageSenderId != null;
 
-  /// Expected arrival time while the artist is on the way.
-  DateTime? get arrivesAt =>
-      etaMinutes == null || etaAt == null ? null : etaAt!.add(Duration(minutes: etaMinutes!));
+  /// True when the other person wrote after [uid] last opened the chat.
+  bool hasUnreadFor(String? uid) {
+    if (uid == null || lastMessageSenderId == null || lastMessageSenderId == uid) return false;
+    final at = lastMessageAt;
+    if (at == null) return false;
+    final read = chatRead[uid];
+    return read == null || read.isBefore(at);
+  }
 
-  /// Who acts next, for "waiting for ..." labels.
-  bool get waitingForArtist =>
-      status == BookingStatus.requested || status == BookingStatus.countered;
-  bool get waitingForClient => status == BookingStatus.offered;
-
-  /// The client may still cancel.
-  bool get clientCanCancel => const {
-        BookingStatus.requested,
-        BookingStatus.offered,
-        BookingStatus.countered,
-        BookingStatus.confirmed,
-      }.contains(status);
-
-  /// The QR code is shown from confirmation until the artist checks in.
-  bool get showsQr => status == BookingStatus.confirmed || status == BookingStatus.onTheWay;
+  /// The artist's latest offer note, if any.
+  String? get lastArtistNote {
+    for (final o in offers.reversed) {
+      if (o.by == 'artist') return o.note;
+    }
+    return null;
+  }
 
   double get total => (price ?? 0) + travelFee;
   int get serviceCount => people.fold(0, (n, p) => n + p.serviceIds.length);
@@ -227,6 +230,11 @@ class Booking {
   factory Booking.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? const {};
     final times = <String, DateTime>{};
+    final read = <String, DateTime>{};
+    (d['chatRead'] as Map?)?.forEach((k, v) {
+      if (v is Timestamp) read[k as String] = v.toDate();
+    });
+    final last = (d['lastMessage'] as Map?)?.cast<String, dynamic>();
     (d['statusTimes'] as Map?)?.forEach((k, v) {
       if (v is Timestamp) times[k as String] = v.toDate();
     });
@@ -259,17 +267,20 @@ class Booking {
       depositAmount: (d['depositAmount'] as num? ?? 0).toDouble(),
       depositPaid: (d['depositPaid'] ?? false) as bool,
       depositReleased: (d['depositReleased'] ?? false) as bool,
-      qrHash: (d['qrHash'] ?? '') as String,
+      qrCode: (d['qrCode'] ?? '') as String,
       reviewed: (d['reviewed'] ?? false) as bool,
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (d['updatedAt'] as Timestamp?)?.toDate(),
       statusTimes: times,
+      place: ((d['location'] as Map?)?['place'] ?? 'home') as String,
       estimateMin: (d['estimateMin'] as num? ?? 0).toDouble(),
       estimateMax: (d['estimateMax'] as num? ?? 0).toDouble(),
-      workMinutes: (d['workMinutes'] as num? ?? 0).toInt(),
-      distanceKm: (d['distanceKm'] as num?)?.toDouble(),
-      etaMinutes: (d['etaMinutes'] as num?)?.toInt(),
-      etaAt: (d['etaAt'] as Timestamp?)?.toDate(),
+      cancelReason: d['cancelReason'] as String?,
+      declineReason: d['declineReason'] as String?,
+      lastMessageText: last?['text'] as String?,
+      lastMessageSenderId: last?['senderId'] as String?,
+      lastMessageAt: (d['lastMessageAt'] as Timestamp?)?.toDate(),
+      chatRead: read,
     );
   }
 }

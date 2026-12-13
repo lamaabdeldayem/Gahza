@@ -1,235 +1,517 @@
 // lib/router.dart
-//
-// go_router with role guards (requirement E):
-//  * signed-out users only see the auth screens
-//  * a new account must pick a role first
-//  * clients can't open /artist/* and artists can't open /client/* (and only
-//    admins see /admin/*)
-//  * only the client reviews (/booking/:id/review), only the artist scans
-//    the check-in QR (/booking/:id/scan)
-//  * parameter routes: /booking/:id, /booking/:id/chat, /artists/:id,
-//    /client/book/:artistId
-import 'package:material_ui/material_ui.dart';
+
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/app_routes.dart';
+import 'core/artist_onboarding_gate.dart';
+import 'core/l10n.dart';
+import 'core/theme.dart';
+import 'core/widgets.dart';
+
 import 'features/admin/admin_screens.dart';
-import 'features/artist/artist_edit_screen.dart';
-import 'features/artist/calendar_screen.dart';
+import 'features/artist/artist_calendar_screen.dart';
+import 'features/artist/artist_onboarding_screen.dart';
+import 'features/artist/artist_requests_screen.dart';
 import 'features/artist/portfolio_screen.dart';
-import 'features/artist/requests_screen.dart';
+import 'features/artist/request_reply_screen.dart';
 import 'features/auth/auth_screens.dart';
-import 'features/booking/booking_detail_screen.dart';
-import 'features/booking/chat_screen.dart';
+import 'features/booking/booking_details_screen.dart';
 import 'features/booking/qr_scan_screen.dart';
 import 'features/booking/review_screen.dart';
-import 'features/client/artist_detail_screen.dart';
-import 'features/client/booking_form_screen.dart';
-import 'features/client/client_bookings_screen.dart';
+import 'features/chat/chat_screen.dart';
+import 'features/chat/chats_screen.dart';
+import 'features/client/artist_profile_screen.dart';
+import 'features/client/booking/booking_request_screen.dart';
+import 'features/client/bookings/my_bookings_screen.dart';
 import 'features/client/discover_screen.dart';
 import 'features/client/favorites_screen.dart';
 import 'features/client/look_match_screen.dart';
 import 'features/common/profile_screen.dart';
+import 'features/common/session_error_screen.dart';
 import 'features/common/shell.dart';
+
 import 'models/app_user.dart';
-import 'providers/artist_scope.dart';
-import 'providers/scopes.dart';
 import 'providers/session_provider.dart';
 
-String homeFor(UserRole role) => switch (role) {
-      UserRole.client => '/client/discover',
-      UserRole.artist => '/artist/requests',
-      UserRole.admin => '/admin/artists',
-    };
-
-const _authRoutes = {'/welcome', '/sign-in', '/sign-up'};
+// Preserve existing helper for compatibility.
+String homeFor(UserRole role) => AppRoutes.homeFor(role);
 
 GoRouter buildRouter(SessionProvider session) {
   return GoRouter(
-    initialLocation: '/splash',
+    initialLocation: AppRoutes.splash,
     refreshListenable: session,
     debugLogDiagnostics: false,
+
+    // ==========================================
+    // AUTHENTICATION AND ROLE GUARDS
+    // ==========================================
     redirect: (context, state) {
-      final loc = state.matchedLocation;
+      final loc = state.uri.path;
+
+      // Keep registration open until it finishes.
+      if (session.isRegistering) {
+        return loc == AppRoutes.register ? null : AppRoutes.register;
+      }
+
+      // Keep role selection open during profile creation.
+      if (session.isCompletingProfile) {
+        return loc == AppRoutes.chooseRole ? null : AppRoutes.chooseRole;
+      }
+
       switch (session.status) {
         case SessionStatus.loading:
-          return loc == '/splash' ? null : '/splash';
+          return loc == AppRoutes.splash ? null : AppRoutes.splash;
+
         case SessionStatus.signedOut:
-          return _authRoutes.contains(loc) ? null : '/welcome';
+          // Normal application startup.
+          if (loc == AppRoutes.splash) {
+            return AppRoutes.welcome;
+          }
+
+          // Protected routes require login.
+          return AppRoutes.signedOutRedirect(loc);
+
         case SessionStatus.needsProfile:
-          return loc == '/choose-role' ? null : '/choose-role';
+          return loc == AppRoutes.chooseRole ? null : AppRoutes.chooseRole;
+
+        case SessionStatus.error:
+          return loc == AppRoutes.sessionError ? null : AppRoutes.sessionError;
+
         case SessionStatus.ready:
           final role = session.role!;
-          final home = homeFor(role);
-          if (loc == '/splash' || loc == '/choose-role' || _authRoutes.contains(loc)) {
+          final home = AppRoutes.homeFor(role);
+
+          // Mandatory artist onboarding.
+          if (role == UserRole.artist) {
+            final onboardingStatus = session.artistOnboardingStatus;
+
+            final onboardingRedirect = ArtistOnboardingGate.redirect(
+              status: onboardingStatus,
+              location: loc,
+            );
+
+            if (onboardingRedirect != null) {
+              return onboardingRedirect;
+            }
+
+            // Stay on the correct waiting,
+            // onboarding or error screen.
+            if (onboardingStatus != ArtistOnboardingStatus.completed) {
+              return null;
+            }
+          }
+
+          // Authenticated users should not remain
+          // on authentication or startup screens.
+          if (loc == AppRoutes.splash ||
+              loc == AppRoutes.chooseRole ||
+              loc == AppRoutes.sessionError ||
+              AppRoutes.authRoutes.contains(loc)) {
             return home;
           }
-          // role guards
-          if (loc.startsWith('/client') && role != UserRole.client) return home;
-          if (loc.startsWith('/artist/') && role != UserRole.artist) return home;
-          if (loc.startsWith('/admin') && role != UserRole.admin) return home;
-          if (loc.startsWith('/booking/') && loc.endsWith('/review') && role != UserRole.client) {
+
+          // Protect role-specific pages.
+          if (!AppRoutes.canAccess(role, loc)) {
             return home;
           }
-          if (loc.startsWith('/booking/') && loc.endsWith('/scan') && role != UserRole.artist) {
-            return home;
-          }
+
           return null;
       }
     },
+
     routes: [
-      GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
-      GoRoute(path: '/welcome', builder: (_, _) => const WelcomeScreen()),
-      GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
-      GoRoute(path: '/sign-up', builder: (_, _) => const SignUpScreen()),
-      GoRoute(path: '/choose-role', builder: (_, _) => const ChooseRoleScreen()),
-      GoRoute(path: '/profile/edit', builder: (_, _) => const EditProfileScreen()),
+      // ==========================================
+      // STARTUP AND SESSION RECOVERY
+      // ==========================================
 
-      // ------------------------------------------------------------ client
-      StatefulShellRoute.indexedStack(
-        // ClientScope = StreamProviders for the client's bookings and the
-        // artist catalogue, shared by every client tab.
-        builder: (context, state, shell) => ClientScope(
-          uid: session.uid ?? '',
-          child: RoleShell(shell: shell, items: const [
-            NavItem(Icons.search_outlined, Icons.search, 'Discover'),
-            NavItem(Icons.event_note_outlined, Icons.event_note, 'Bookings'),
-            NavItem(Icons.favorite_outline, Icons.favorite, 'Favorites'),
-            NavItem(Icons.person_outline, Icons.person, 'Profile'),
-          ]),
+      GoRoute(
+        path: AppRoutes.splash,
+        name: 'splash',
+        builder: (_, _) => const SplashScreen(),
+      ),
+
+      GoRoute(
+        path: AppRoutes.sessionError,
+        name: 'sessionError',
+        builder: (_, _) => SessionErrorScreen(session: session),
+      ),
+
+      // ==========================================
+      // AUTHENTICATION
+      // ==========================================
+      GoRoute(
+        path: AppRoutes.welcome,
+        name: 'welcome',
+        builder: (_, _) => const WelcomeScreen(),
+      ),
+
+      GoRoute(
+        path: AppRoutes.login,
+        name: 'login',
+        builder: (_, _) => const SignInScreen(),
+      ),
+
+      GoRoute(
+        path: AppRoutes.register,
+        name: 'register',
+        // /sign-up?role=artist preselects "I'm an artist" (from Welcome).
+        builder: (_, state) => SignUpScreen(
+          initialRole: state.uri.queryParameters['role'] == 'artist'
+              ? UserRole.artist
+              : UserRole.client,
         ),
+      ),
+
+      GoRoute(
+        path: AppRoutes.chooseRole,
+        name: 'chooseRole',
+        builder: (_, _) => const ChooseRoleScreen(),
+      ),
+
+      GoRoute(
+        path: AppRoutes.editProfile,
+        name: 'editProfile',
+        builder: (_, _) => const EditProfileScreen(),
+      ),
+
+      GoRoute(
+        path: AppRoutes.artistOnboarding,
+        name: 'artistOnboarding',
+        builder: (_, _) => const ArtistOnboardingScreen(),
+      ),
+
+      // ==========================================
+      // CLIENT NAVIGATION
+      //
+      // Home | Match | Bookings | Chats | Profile
+      // ==========================================
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => RoleShell(
+          shell: shell,
+          items: [
+            const NavItem(Icons.home_outlined, Icons.home, 'Home'),
+            const NavItem(Icons.auto_awesome_outlined, Icons.auto_awesome, 'Match'),
+            const NavItem(Icons.event_note_outlined, Icons.event_note, 'Bookings'),
+            NavItem(
+              Icons.chat_bubble_outline,
+              Icons.chat_bubble,
+              'Chats',
+              null,
+              (icon) => ChatsBadge(child: icon),
+            ),
+            const NavItem(Icons.person_outline, Icons.person, 'Profile'),
+          ],
+        ),
+
         branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/client/discover',
-              builder: (_, _) => const DiscoverScreen(),
-              routes: [
-                GoRoute(path: 'look', builder: (_, _) => const LookMatchScreen()),
-              ],
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/client/bookings',
-              builder: (_, _) => const ClientBookingsScreen(),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/client/favorites',
-              builder: (_, _) => const FavoritesScreen(),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/client/profile', builder: (_, _) => const ProfileScreen()),
-          ]),
+          // TAB 1 — HOME
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.clientHome,
+                name: 'clientHome',
+                builder: (_, _) => const DiscoverScreen(),
+              ),
+            ],
+          ),
+
+          // TAB 2 — MATCH
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.match,
+                name: AppRoutes.matchName,
+                builder: (_, _) => const LookMatchScreen(),
+              ),
+            ],
+          ),
+
+          // TAB 3 — BOOKINGS
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.clientBookings,
+                name: 'clientBookings',
+                builder: (_, _) => const MyBookingsScreen(),
+              ),
+            ],
+          ),
+
+          // TAB 4 — CHATS
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.clientChats,
+                name: 'clientChats',
+                builder: (_, _) => const ChatsScreen(),
+              ),
+            ],
+          ),
+
+          // TAB 5 — PROFILE
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.clientProfile,
+                name: 'clientProfile',
+                builder: (_, _) => const ProfileScreen(),
+              ),
+            ],
+          ),
         ],
       ),
 
-      // ------------------------------------------------------------ artist
+      // Preserve existing client routes.
+      GoRoute(path: '/client/home', redirect: (_, _) => AppRoutes.clientHome),
+
+      GoRoute(path: '/client/match', redirect: (_, _) => AppRoutes.match),
+
+      GoRoute(
+        path: AppRoutes.clientFavorites,
+        name: 'clientFavorites',
+        builder: (_, _) => const FavoritesScreen(),
+      ),
+
+      // "Build your occasion" (design 05). Starts with /client/, so only
+      // clients can open it.
+      GoRoute(
+        path: '/client/book/:artistId',
+        builder: (_, state) =>
+            BookingRequestScreen(artistId: state.pathParameters['artistId']!),
+      ),
+
+      // ==========================================
+      // ARTIST NAVIGATION
+      //
+      // Requests | Calendar | Chats |
+      // Portfolio | Profile
+      // ==========================================
       StatefulShellRoute.indexedStack(
-        // ArtistScope = StreamProviders for the artist's live profile and
-        // portfolio, shared by every artist tab.
-        builder: (context, state, shell) => ArtistScope(
-          uid: session.uid ?? '',
-          child: RoleShell(shell: shell, items: const [
-            NavItem(Icons.inbox_outlined, Icons.inbox, 'Requests'),
-            NavItem(Icons.calendar_month_outlined, Icons.calendar_month, 'Calendar'),
-            NavItem(Icons.photo_library_outlined, Icons.photo_library, 'Portfolio'),
-            NavItem(Icons.person_outline, Icons.person, 'Profile'),
-          ]),
+        builder: (context, state, shell) => RoleShell(
+          shell: shell,
+          items: [
+            NavItem(
+              Icons.inbox_outlined,
+              Icons.inbox,
+              'Requests',
+              null,
+              (icon) => NewRequestsBadge(child: icon),
+            ),
+            const NavItem(
+              Icons.calendar_month_outlined,
+              Icons.calendar_month,
+              'Calendar',
+            ),
+            NavItem(
+              Icons.chat_bubble_outline,
+              Icons.chat_bubble,
+              'Chats',
+              null,
+              (icon) => ChatsBadge(child: icon),
+            ),
+            const NavItem(
+              Icons.photo_library_outlined,
+              Icons.photo_library,
+              'Portfolio',
+            ),
+            const NavItem(Icons.person_outline, Icons.person, 'Profile'),
+          ],
         ),
+
         branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/artist/requests',
-              builder: (_, _) => const RequestsScreen(),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/artist/calendar',
-              builder: (_, _) => const CalendarScreen(),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/artist/portfolio',
-              builder: (_, _) => const PortfolioScreen(),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/artist/profile',
-              builder: (_, _) => const ProfileScreen(),
-              routes: [
-                GoRoute(path: 'edit', builder: (_, _) => const ArtistEditScreen()),
-              ],
-            ),
-          ]),
+          // TAB 1 — REQUESTS
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.artistRequests,
+                name: 'artistRequests',
+                builder: (_, _) => const ArtistRequestsScreen(),
+              ),
+            ],
+          ),
+
+          // TAB 2 — CALENDAR
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.artistCalendar,
+                name: 'artistCalendar',
+                builder: (_, _) => const ArtistCalendarScreen(),
+              ),
+            ],
+          ),
+
+          // TAB 3 — CHATS
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.artistChats,
+                name: 'artistChats',
+                builder: (_, _) => const ChatsScreen(),
+              ),
+            ],
+          ),
+
+          // TAB 4 — PORTFOLIO
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.artistPortfolio,
+                name: 'artistPortfolio',
+                builder: (_, _) => const PortfolioScreen(),
+              ),
+            ],
+          ),
+
+          // TAB 5 — PROFILE
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.artistProfile,
+                name: 'artistProfile',
+                builder: (_, _) => const ProfileScreen(),
+              ),
+            ],
+          ),
         ],
       ),
 
-      // ------------------------------------------------------------- admin
+      // ==========================================
+      // ADMIN NAVIGATION
+      // ==========================================
       StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => AdminScope(
-          uid: session.uid ?? '',
-          child: RoleShell(shell: shell, items: const [
+        builder: (context, state, shell) => RoleShell(
+          shell: shell,
+          items: const [
             NavItem(Icons.verified_outlined, Icons.verified, 'Artists'),
             NavItem(Icons.flag_outlined, Icons.flag, 'Reports'),
             NavItem(Icons.person_outline, Icons.person, 'Profile'),
-          ]),
+          ],
         ),
+
         branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/admin/artists',
-              builder: (_, _) => const AdminArtistsScreen(),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/admin/reviews',
-              builder: (_, _) => const AdminReviewsScreen(),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/profile', builder: (_, _) => const ProfileScreen()),
-          ]),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.adminArtists,
+                name: 'adminArtists',
+                builder: (_, _) => const AdminArtistsScreen(),
+              ),
+            ],
+          ),
+
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.adminReviews,
+                name: 'adminReviews',
+                builder: (_, _) => const AdminReviewsScreen(),
+              ),
+            ],
+          ),
+
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.adminProfile,
+                name: 'adminProfile',
+                builder: (_, _) => const ProfileScreen(),
+              ),
+            ],
+          ),
         ],
       ),
 
-      // ------------------------------------------------- shared, with params
+      // ==========================================
+      // SHARED PARAMETERIZED ROUTES
+      // ==========================================
+
+      // Artist details.
+      //
+      // Keep this AFTER the fixed artist routes,
+      // otherwise "requests", "calendar", etc.
+      // could be interpreted as artist IDs.
       GoRoute(
-        path: '/artists/:id',
-        builder: (_, s) => ArtistDetailScreen(artistId: s.pathParameters['id']!),
+        path: AppRoutes.artistDetails,
+        name: AppRoutes.artistDetailsName,
+        builder: (_, state) =>
+            ArtistProfileScreen(artistId: state.pathParameters['artistId']!),
       ),
-      // Full-screen booking form (client only: guarded by the /client prefix).
+
+      // Artist answers a request (design 07). Artist-only (AppRoutes.canAccess).
       GoRoute(
-        path: '/client/book/:artistId',
-        builder: (_, s) => BookingFormScreen(artistId: s.pathParameters['artistId']!),
+        path: '/artist/request/:bookingId',
+        builder: (_, state) =>
+            RequestReplyScreen(bookingId: state.pathParameters['bookingId']!),
       ),
+
+      // Booking details.
       GoRoute(
-        path: '/booking/:id',
-        builder: (_, s) => BookingDetailScreen(bookingId: s.pathParameters['id']!),
+        path: AppRoutes.bookingDetails,
+        name: AppRoutes.bookingDetailsName,
+        builder: (_, state) =>
+            BookingDetailsScreen(bookingId: state.pathParameters['bookingId']!),
         routes: [
           GoRoute(
-            path: 'chat',
-            builder: (_, s) => ChatScreen(bookingId: s.pathParameters['id']!),
+            path: 'review',
+            // Part 4: ratings & reviews (client only, see AppRoutes.canAccess).
+            builder: (_, state) =>
+                ReviewScreen(bookingId: state.pathParameters['bookingId']!),
           ),
           GoRoute(
             path: 'scan',
-            builder: (_, s) => QrScanScreen(bookingId: s.pathParameters['id']!),
-          ),
-          GoRoute(
-            path: 'review',
-            builder: (_, s) => ReviewScreen(bookingId: s.pathParameters['id']!),
+            // Part 5: QR check-in (artist only, see AppRoutes.canAccess).
+            builder: (_, state) =>
+                QrScanScreen(bookingId: state.pathParameters['bookingId']!),
           ),
         ],
       ),
+
+      // Booking conversation.
+      GoRoute(
+        path: AppRoutes.chatDetails,
+        name: AppRoutes.chatDetailsName,
+        builder: (_, state) =>
+            ChatScreen(bookingId: state.pathParameters['bookingId']!),
+      ),
+
+      // ==========================================
+      // LEGACY ROUTE COMPATIBILITY
+      // ==========================================
+
+      // Previous artist details route.
+      GoRoute(
+        path: '/artists/:id',
+        redirect: (_, state) =>
+            AppRoutes.artistPath(state.pathParameters['id']!),
+      ),
+
+      // Previous nested chat route.
+      GoRoute(
+        path: '/booking/:id/chat',
+        redirect: (_, state) => AppRoutes.chatPath(state.pathParameters['id']!),
+      ),
     ],
+
+    // ==========================================
+    // UNKNOWN ROUTES
+    // ==========================================
     errorBuilder: (context, state) => Scaffold(
+      backgroundColor: ZColors.porcelain,
       appBar: AppBar(),
-      body: Center(child: Text('Page not found: ${state.uri}')),
+      body: EmptyState(
+        icon: Icons.explore_off_outlined,
+        title: context.tr('Page not found', 'الصفحة مش موجودة'),
+        message: state.uri.path,
+        action: FilledButton(
+          onPressed: () {
+            final role = session.role;
+            context.go(role == null ? AppRoutes.login : AppRoutes.homeFor(role));
+          },
+          child: Text(context.tr('Go back home', 'ارجعي للرئيسية')),
+        ),
+      ),
     ),
   );
 }

@@ -52,41 +52,75 @@ function egp(n) {
   return `EGP ${Math.round(Number(n || 0)).toLocaleString("en-US")}`;
 }
 
+
 /** Sends a notification to every device of a user and drops dead tokens. */
 async function notifyUser(uid, title, body, bookingId, type) {
   if (!uid) return;
-  const ref = db.collection("users").doc(uid);
+
+  const ref = db
+  .collection("users")
+  .doc(uid)
+  .collection("private")
+  .doc("meta");
   const snap = await ref.get();
   const tokens = (snap.get("fcmTokens") || []).filter(Boolean);
+
   if (tokens.length === 0) return;
 
   const res = await getMessaging().sendEachForMulticast({
     tokens,
+
     notification: { title, body },
+
     data: {
       type: type || "booking",
       bookingId: bookingId || "",
-      route: bookingId ? `/booking/${bookingId}` : "/",
+      recipientUid: uid,
+
+      route: bookingId
+        ? type === "chat"
+          ? `/chat/${bookingId}`
+          : `/booking/${bookingId}`
+        : "/",
     },
+
     android: {
       priority: "high",
-      notification: { channelId: "zaffa_bookings", sound: "default" },
+      notification: {
+        channelId: "zaffa_bookings",
+        sound: "default",
+      },
     },
-    apns: { payload: { aps: { sound: "default" } } },
+
+    apns: {
+      payload: {
+        aps: { sound: "default" },
+      },
+    },
   });
 
   const dead = [];
+
   res.responses.forEach((r, i) => {
     const code = r.error && r.error.code;
-    if (code === "messaging/registration-token-not-registered" ||
-        code === "messaging/invalid-registration-token") {
+
+    if (
+      code === "messaging/registration-token-not-registered" ||
+      code === "messaging/invalid-registration-token"
+    ) {
       dead.push(tokens[i]);
     }
   });
+
   if (dead.length) {
-    await ref.update({ fcmTokens: FieldValue.arrayRemove(...dead) });
+    await ref.update({
+      fcmTokens: FieldValue.arrayRemove(...dead),
+    });
   }
-  logger.info(`notified ${uid}: ${title} (${res.successCount}/${tokens.length})`);
+
+  logger.info(
+    `notified ${uid}: ${title} (${res.successCount}/${tokens.length})`
+  );
 }
 
 // --------------------------------------------------------------------------
@@ -109,43 +143,18 @@ exports.onBookingCreated = onDocumentCreated("bookings/{bookingId}", async (even
 // --------------------------------------------------------------------------
 // 2. Status changes -> the other side
 // --------------------------------------------------------------------------
-/** yyyy-MM-dd of a booking date in Cairo time (matches the app's dayKey). */
-function cairoDayKey(ts) {
-  const d = ts instanceof Timestamp ? ts.toDate() : new Date(ts);
-  return d.toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
-}
-
-const HOLDS_DAY = new Set(["confirmed", "on_the_way", "arrived"]);
-
-/**
- * artists/{id}.bookedDates = days with a confirmed booking, so other clients
- * can't request them (no double bookings). Recomputed from the artist's
- * bookings, so cancellations free the day again.
- */
-async function refreshBookedDates(artistId) {
-  const snap = await db.collection("bookings").where("artistId", "==", artistId).get();
-  const days = new Set();
-  snap.forEach((d) => {
-    if (HOLDS_DAY.has(d.get("status")) && d.get("date")) days.add(cairoDayKey(d.get("date")));
-  });
-  await db.collection("artists").doc(artistId).update({ bookedDates: [...days].sort() });
-}
-
 exports.onBookingUpdated = onDocumentUpdated("bookings/{bookingId}", async (event) => {
   const before = event.data.before.data();
   const after = event.data.after.data();
   if (!before || !after || before.status === after.status) return;
   const id = event.params.bookingId;
-  if (HOLDS_DAY.has(before.status) !== HOLDS_DAY.has(after.status)) {
-    await refreshBookedDates(after.artistId);
-  }
   const artist = after.artistName || "Your artist";
   const client = after.clientName || "The client";
 
   switch (after.status) {
     case "offered":
       return notifyUser(after.clientId, "You have an offer ✨",
-        `${artist} offered ${egp(after.price)} for your ${occasionName(after.occasionType)}.`, id, "offer");
+        `${artist} offered ${egp(Number(after.price || 0) + Number(after.travelFee || 0))} for your ${occasionName(after.occasionType)}.`, id, "offer");
     case "countered":
       return notifyUser(after.artistId, "Counter-offer received",
         `${client} suggested ${egp(after.clientCounter)}.`, id, "counter");
@@ -172,6 +181,7 @@ exports.onBookingUpdated = onDocumentUpdated("bookings/{bookingId}", async (even
   }
 });
 
+
 // --------------------------------------------------------------------------
 // 3. Chat messages -> the other person
 // --------------------------------------------------------------------------
@@ -180,15 +190,40 @@ exports.onMessageCreated = onDocumentCreated(
   async (event) => {
     const m = event.data && event.data.data();
     if (!m) return;
-    const bookingSnap = await db.collection("bookings").doc(event.params.bookingId).get();
+
+    const bookingSnap = await db
+      .collection("bookings")
+      .doc(event.params.bookingId)
+      .get();
+
     const b = bookingSnap.data();
     if (!b) return;
+
+    // Only booking participants may trigger notifications.
+    if (
+      m.senderId !== b.clientId &&
+      m.senderId !== b.artistId
+    ) {
+      return;
+    }
+
     const fromClient = m.senderId === b.clientId;
     const to = fromClient ? b.artistId : b.clientId;
     const name = fromClient ? b.clientName : b.artistName;
-    const text = m.text ? String(m.text).slice(0, 120) : "📷 Photo";
-    await notifyUser(to, name || "New message", text, event.params.bookingId, "chat");
-  },
+
+    // Protect private conversation content.
+    const text = m.text
+      ? "You have a new message."
+      : "You have received a photo.";
+
+    await notifyUser(
+      to,
+      name || "New message",
+      text,
+      event.params.bookingId,
+      "chat"
+    );
+  }
 );
 
 // --------------------------------------------------------------------------

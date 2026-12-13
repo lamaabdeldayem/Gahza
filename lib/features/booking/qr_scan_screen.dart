@@ -4,15 +4,14 @@
 // artist scans the code on the client's phone on arrival; a match moves the
 // booking to "arrived", proving the visit happened. A typed code works too,
 // for phones whose camera can't focus on a screen.
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/l10n.dart';
 import '../../core/widgets.dart';
 import '../../models/booking.dart';
-import '../../services/booking_repo.dart';
-import '../../services/db.dart';
+import '../../repositories/booking_repository.dart';
 
 class QrScanScreen extends StatefulWidget {
   const QrScanScreen({super.key, required this.bookingId});
@@ -37,17 +36,23 @@ class _QrScanScreenState extends State<QrScanScreen> {
     if (_checking || code == _lastBad) return;
     setState(() => _checking = true);
     try {
-      final doc = await Db.bookings.doc(widget.bookingId).get();
-      final booking = Booking.fromDoc(doc);
-      // Typed codes are only the secret part.
-      final full = code.startsWith('ZAFFA:') ? code : 'ZAFFA:${booking.id}:${code.trim().toUpperCase()}';
-      await BookingRepo.checkIn(booking, full);
+      final booking = await BookingRepository.watchBooking(widget.bookingId).first;
+      if (booking == null) throw StateError('Booking not found');
+      if (!mounted) return;
+      if (!checkInCodeMatches(code, booking.qrCode)) {
+        throw StateError(context.trRead('This QR is not for this booking', 'الـ QR ده مش بتاع الحجز ده'));
+      }
+      if (booking.status != BookingStatus.onTheWay) {
+        throw StateError(context.trRead('Tap "On my way" first', 'دوسي "في الطريق" الأول'));
+      }
+      await BookingRepository.markArrived(booking);
       if (!mounted) return;
       showSnack(context, context.trRead('Checked in ✅', 'تم الـ check-in ✅'));
       context.pop();
     } catch (e) {
       _lastBad = code;
-      if (mounted) showSnack(context, e.toString(), error: true);
+      final msg = e is StateError ? e.message : e.toString();
+      if (mounted) showSnack(context, msg, error: true);
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -155,4 +160,11 @@ class _QrScanScreenState extends State<QrScanScreen> {
       ),
     );
   }
+}
+
+/// The client's code is shown as a QR and as text in groups of 4
+/// ("ABCD EFGH ..."); spaces, dashes and case don't matter when typed.
+bool checkInCodeMatches(String scanned, String expected) {
+  String norm(String s) => s.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  return expected.isNotEmpty && norm(scanned) == norm(expected);
 }
