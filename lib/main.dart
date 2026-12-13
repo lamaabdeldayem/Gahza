@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
+import 'core/firebase_environment.dart';
 import 'firebase_options.dart';
 import 'providers/session_provider.dart';
 import 'providers/settings_provider.dart';
@@ -17,21 +18,30 @@ import 'services/local_store.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  if (FirebaseEnvironment.useEmulators) return;
+
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 }
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await FirebaseAppCheck.instance.activate(
-    // Register the debug token from Android logs in Firebase Console while
-    // testing; release builds use Play Integrity instead.
-    providerAndroid: kDebugMode
-        ? const AndroidDebugProvider()
-        : const AndroidPlayIntegrityProvider(),
-  );
-  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  // Initialize either local or cloud Firebase.
+  await FirebaseEnvironment.initialize();
+
+  if (!FirebaseEnvironment.useEmulators && !kIsWeb) {
+    await FirebaseAppCheck.instance.activate(
+      providerAndroid: kDebugMode
+          ? const AndroidDebugProvider()
+          : const AndroidPlayIntegrityProvider(),
+    );
+  }
+
+  // Cloud Messaging is not part of local emulator testing, and background
+  // handling exists on Android/iOS only (not web).
+  if (!FirebaseEnvironment.useEmulators && !kIsWeb) {
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  }
 
   await LocalStore.init();
 
@@ -46,12 +56,14 @@ Future<void> main() async {
           lazy: false,
           catchError: (_, error) {
             debugPrint('Authentication stream error: $error');
+
             return FirebaseAuth.instance.currentUser;
           },
         ),
 
         ChangeNotifierProvider(create: (_) => SessionProvider()),
       ],
+
       child: const ZaffaApp(),
     ),
   );

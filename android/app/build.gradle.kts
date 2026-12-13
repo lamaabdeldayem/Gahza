@@ -9,7 +9,6 @@ plugins {
 
 android {
     namespace = "com.zaffa.zaffa"
-    // Keep the Android module aligned with the team's required API level.
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
 

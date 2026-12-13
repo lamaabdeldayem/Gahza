@@ -5,9 +5,8 @@
  * turn those changes into FCM notifications for the other person. Tapping a
  * notification opens /booking/<id> in the app (see `data.route`).
  *
- * The Flutter app and Admin SDK use the project's (default) Firestore
- * database. A named database such as "nam5" would require explicit database
- * configuration in both clients and triggers; this project does not do that.
+ * IMPORTANT: Firestore triggers must run in the same region as the database.
+ * Create the database in "nam5 (United States)" or change REGION below.
  */
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
@@ -60,11 +59,7 @@ function redactReviewText(value) {
     .slice(0, 500);
 }
 
-/**
- * Generates a summary only from the trusted review trigger. The API key is
- * read from the Functions runtime and is never accepted from a client.
- * If the secret is not configured, the previous summary remains unchanged.
- */
+/** Generate summaries only from this trusted Functions trigger. */
 async function generateReviewSummary(texts) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || texts.length === 0) return null;
@@ -111,46 +106,87 @@ async function refreshReviewSummary(artistId) {
     .map((doc) => redactReviewText(doc.get("text")))
     .filter((text) => text.trim());
   const summary = await generateReviewSummary(texts);
-  if (summary && summary !== artistSnap.get("aiReviewSummary")) {
-    await artistRef.set({ aiReviewSummary: summary }, { merge: true });
+  if (
+    summary &&
+    (summary !== artistSnap.get("aiReviewSummary") ||
+      summary !== artistSnap.get("reviewSummary"))
+  ) {
+    await artistRef.set(
+      { aiReviewSummary: summary, reviewSummary: summary },
+      { merge: true },
+    );
   }
 }
+
 
 /** Sends a notification to every device of a user and drops dead tokens. */
 async function notifyUser(uid, title, body, bookingId, type) {
   if (!uid) return;
-  const ref = db.collection("users").doc(uid);
+
+  const ref = db
+  .collection("users")
+  .doc(uid)
+  .collection("private")
+  .doc("meta");
   const snap = await ref.get();
   const tokens = (snap.get("fcmTokens") || []).filter(Boolean);
+
   if (tokens.length === 0) return;
 
   const res = await getMessaging().sendEachForMulticast({
     tokens,
+
     notification: { title, body },
+
     data: {
       type: type || "booking",
       bookingId: bookingId || "",
-      route: bookingId ? `/booking/${bookingId}` : "/",
+      recipientUid: uid,
+
+      route: bookingId
+        ? type === "chat"
+          ? `/chat/${bookingId}`
+          : `/booking/${bookingId}`
+        : "/",
     },
+
     android: {
       priority: "high",
-      notification: { channelId: "zaffa_bookings", sound: "default" },
+      notification: {
+        channelId: "zaffa_bookings",
+        sound: "default",
+      },
     },
-    apns: { payload: { aps: { sound: "default" } } },
+
+    apns: {
+      payload: {
+        aps: { sound: "default" },
+      },
+    },
   });
 
   const dead = [];
+
   res.responses.forEach((r, i) => {
     const code = r.error && r.error.code;
-    if (code === "messaging/registration-token-not-registered" ||
-        code === "messaging/invalid-registration-token") {
+
+    if (
+      code === "messaging/registration-token-not-registered" ||
+      code === "messaging/invalid-registration-token"
+    ) {
       dead.push(tokens[i]);
     }
   });
+
   if (dead.length) {
-    await ref.update({ fcmTokens: FieldValue.arrayRemove(...dead) });
+    await ref.update({
+      fcmTokens: FieldValue.arrayRemove(...dead),
+    });
   }
-  logger.info(`notified ${uid}: ${title} (${res.successCount}/${tokens.length})`);
+
+  logger.info(
+    `notified ${uid}: ${title} (${res.successCount}/${tokens.length})`
+  );
 }
 
 // --------------------------------------------------------------------------
@@ -184,7 +220,7 @@ exports.onBookingUpdated = onDocumentUpdated("bookings/{bookingId}", async (even
   switch (after.status) {
     case "offered":
       return notifyUser(after.clientId, "You have an offer ✨",
-        `${artist} offered ${egp(after.price)} for your ${occasionName(after.occasionType)}.`, id, "offer");
+        `${artist} offered ${egp(Number(after.price || 0) + Number(after.travelFee || 0))} for your ${occasionName(after.occasionType)}.`, id, "offer");
     case "countered":
       return notifyUser(after.artistId, "Counter-offer received",
         `${client} suggested ${egp(after.clientCounter)}.`, id, "counter");
@@ -211,6 +247,7 @@ exports.onBookingUpdated = onDocumentUpdated("bookings/{bookingId}", async (even
   }
 });
 
+
 // --------------------------------------------------------------------------
 // 3. Chat messages -> the other person
 // --------------------------------------------------------------------------
@@ -219,15 +256,40 @@ exports.onMessageCreated = onDocumentCreated(
   async (event) => {
     const m = event.data && event.data.data();
     if (!m) return;
-    const bookingSnap = await db.collection("bookings").doc(event.params.bookingId).get();
+
+    const bookingSnap = await db
+      .collection("bookings")
+      .doc(event.params.bookingId)
+      .get();
+
     const b = bookingSnap.data();
     if (!b) return;
+
+    // Only booking participants may trigger notifications.
+    if (
+      m.senderId !== b.clientId &&
+      m.senderId !== b.artistId
+    ) {
+      return;
+    }
+
     const fromClient = m.senderId === b.clientId;
     const to = fromClient ? b.artistId : b.clientId;
     const name = fromClient ? b.clientName : b.artistName;
-    const text = m.text ? String(m.text).slice(0, 120) : "📷 Photo";
-    await notifyUser(to, name || "New message", text, event.params.bookingId, "chat");
-  },
+
+    // Protect private conversation content.
+    const text = m.text
+      ? "You have a new message."
+      : "You have received a photo.";
+
+    await notifyUser(
+      to,
+      name || "New message",
+      text,
+      event.params.bookingId,
+      "chat"
+    );
+  }
 );
 
 // --------------------------------------------------------------------------
@@ -252,7 +314,7 @@ exports.onReviewWritten = onDocumentWritten("reviews/{reviewId}", async (event) 
     reviewCount: count,
   });
 
-  // Persist the AI summary with Admin SDK privileges; clients never write it.
+  // Persist the summary with Admin SDK privileges; clients never write it.
   await refreshReviewSummary(artistId);
 
   if (!before && after) {

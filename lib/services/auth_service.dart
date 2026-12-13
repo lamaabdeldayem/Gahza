@@ -6,6 +6,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import '../core/constants.dart';
 import '../core/validators.dart';
@@ -85,7 +86,12 @@ class AuthService {
   static Future<void> signInWithGoogle() async {
     final provider = GoogleAuthProvider()..addScope('email');
 
-    await _auth.signInWithProvider(provider);
+    // Web opens a Google popup; Android/iOS use the native flow.
+    if (kIsWeb) {
+      await _auth.signInWithPopup(provider);
+    } else {
+      await _auth.signInWithProvider(provider);
+    }
   }
 
   // ==========================================
@@ -116,7 +122,6 @@ class AuthService {
     required String name,
     String? phone,
   }) async {
-    // Only clients and artists can register.
     if (role != UserRole.client && role != UserRole.artist) {
       throw ArgumentError('Invalid registration role.');
     }
@@ -133,36 +138,57 @@ class AuthService {
       throw StateError('The authenticated user has changed.');
     }
 
-    // Create the basic user document.
-    await Db.users.doc(user.uid).set({
-      'role': role.name,
-      'name': name.trim(),
-      'email': user.email ?? '',
-      'phone': phone!.trim(),
-      'photoUrl': user.photoURL,
-      'fcmTokens': <String>[],
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+    final userRef = Db.users.doc(user.uid);
+    final privateRef = Db.privateMeta(user.uid);
+    final artistRef = Db.artists.doc(user.uid);
 
-    // Create an initial artist profile
-    // if the selected role is artist.
-    if (role == UserRole.artist) {
-      await Db.artists.doc(user.uid).set({
-        'displayName': name.trim(),
-        'bio': '',
+    // Create all related documents atomically.
+    await Db.fs.runTransaction((transaction) async {
+      final existingUser = await transaction.get(userRef);
+
+      if (existingUser.exists) {
+        throw StateError('A user profile already exists.');
+      }
+
+      // Public/basic profile.
+      transaction.set(userRef, {
+        'role': role.name,
+        'name': name.trim(),
+        'phone': phone!.trim(),
         'photoUrl': user.photoURL,
-        'areas': <String>[],
-        'occasions': OccasionType.all.map((o) => o.id).toList(),
-        'services': <Map<String, dynamic>>[],
-        'styleTags': <String>[],
-        'travelFee': 0,
-        'blockedDates': <String>[],
-        'rating': 0,
-        'reviewCount': 0,
-        'verified': false,
         'createdAt': FieldValue.serverTimestamp(),
       });
-    }
+
+      // Private metadata.
+      transaction.set(privateRef, {
+        'email': user.email ?? '',
+        'fcmTokens': <String>[],
+        'settings': {'themeMode': 'light', 'language': 'en'},
+      });
+
+      // Initial artist profile.
+      if (role == UserRole.artist) {
+        transaction.set(artistRef, {
+          'displayName': name.trim(),
+          'bio': '',
+          'photoUrl': user.photoURL,
+          'areas': <String>[],
+          'occasions': OccasionType.all.map((o) => o.id).toList(),
+          'services': <Map<String, dynamic>>[],
+          'styleTags': <String>[],
+          'travelFee': 0,
+          'travelRadiusKm': 0,
+          'location': null,
+          'baseLocation': null,
+          'blockedDates': <String>[],
+          'rating': 0,
+          'reviewCount': 0,
+          'verified': false,
+          'onboardingCompleted': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+    });
   }
 
   // ==========================================

@@ -1,115 +1,547 @@
+
 rules_version = '2';
 
-// Zaffa – role-based security rules (requirement C).
-// Roles live in users/{uid}.role : "client" | "artist" | "admin".
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ---------------------------------------------------------------- helpers
-    function signedIn() { return request.auth != null; }
-    function uid() { return request.auth.uid; }
-    function userDoc() { return get(/databases/$(database)/documents/users/$(uid())); }
-    function role() { return userDoc().data.role; }
-    function isAdmin() { return signedIn() && role() == 'admin'; }
-    function isArtist() { return signedIn() && role() == 'artist'; }
-    function isClient() { return signedIn() && role() == 'client'; }
-    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
-    function unchanged(keys) { return !changed().hasAny(keys); }
+    // ==========================================
+    // HELPERS
+    // ==========================================
 
-    // ------------------------------------------------------------------ users
-    match /users/{userId} {
-      allow read: if signedIn() && (uid() == userId || isAdmin());
-      // Anyone can sign up as client or artist, never as admin.
-      allow create: if signedIn() && uid() == userId
-        && request.resource.data.role in ['client', 'artist'];
-      // Users edit their own profile but cannot change their role.
-      allow update: if signedIn() && uid() == userId && unchanged(['role']);
-      allow delete: if false;
+    function signedIn() {
+      return request.auth != null;
     }
 
-    // ------------------------------------------------------- artist profiles
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && uid() == userId;
+    }
+
+    function userDoc() {
+      return get(
+        /databases/$(database)/documents/users/$(uid())
+      );
+    }
+
+    function role() {
+      return userDoc().data.role;
+    }
+
+    function isAdmin() {
+      return signedIn() && role() == 'admin';
+    }
+
+    function isArtist() {
+      return signedIn() && role() == 'artist';
+    }
+
+    function isClient() {
+      return signedIn() && role() == 'client';
+    }
+
+    // Supports atomic registration of the user
+    // document and the artist document.
+    function isArtistAfter() {
+      return signedIn() &&
+        getAfter(
+          /databases/$(database)/documents/users/$(uid())
+        ).data.role == 'artist';
+    }
+
+    function changed() {
+      return request.resource.data
+        .diff(resource.data)
+        .affectedKeys();
+    }
+
+    function unchanged(keys) {
+      return !changed().hasAny(keys);
+    }
+
+    function publicUserFields() {
+      return [
+        'uid',
+        'name',
+        'role',
+        'phone',
+        'photoUrl',
+        'city',
+        'createdAt',
+        'updatedAt'
+      ];
+    }
+
+    function validPublicUser() {
+      let d = request.resource.data;
+
+      return d.keys().hasOnly(publicUserFields())
+        && d.keys().hasAll(['name', 'role'])
+        && d.name is string
+        && d.name.size() >= 2
+        && d.role in ['client', 'artist', 'admin'];
+    }
+
+    function validPrivateMeta() {
+      let d = request.resource.data;
+
+      return d.keys().hasOnly([
+          'email',
+          'fcmTokens',
+          'settings'
+        ])
+        && d.get('email', '') is string
+        && d.get('fcmTokens', []) is list
+        && d.get('settings', {}) is map;
+    }
+
+    // ==========================================
+    // USER PROFILES
+    // ==========================================
+
+    match /users/{userId} {
+
+      // Never expose legacy documents that still
+      // contain private or unexpected fields.
+      allow get: if isOwner(userId)
+        || (
+          signedIn()
+          && resource.data.keys().hasOnly(
+            publicUserFields()
+          )
+        );
+
+      // Enable collection-wide listing only after
+      // completing and verifying the schema migration.
+      allow list: if false;
+
+      // New users cannot assign themselves admin.
+      allow create: if isOwner(userId)
+        && validPublicUser()
+        && request.resource.data.role
+          in ['client', 'artist']
+        && request.resource.data.get(
+          'uid', userId
+        ) == userId;
+
+      // Owner-only edits.
+      allow update: if isOwner(userId)
+        && validPublicUser()
+        && unchanged(['role', 'createdAt', 'uid']);
+
+      allow delete: if false;
+
+      // ========================================
+      // PRIVATE USER METADATA
+      // ========================================
+
+      match /private/{documentId} {
+        allow read: if isOwner(userId)
+          && documentId == 'meta';
+
+        allow create, update: if isOwner(userId)
+          && documentId == 'meta'
+          && validPrivateMeta();
+
+        allow delete: if false;
+      }
+    }
+
+    // ==========================================
+    // ARTIST PROFILES
+    // ==========================================
+
     match /artists/{artistId} {
       allow read: if signedIn();
-      allow create: if signedIn() && uid() == artistId && isArtist()
-        && request.resource.data.verified == false;
-      // Rating / verification are written by Cloud Functions or an admin.
-      allow update: if (signedIn() && uid() == artistId
-                        && unchanged(['verified', 'rating', 'reviewCount']))
-                    || (isAdmin() && changed().hasOnly(['verified', 'verifiedAt']));
+
+      allow create: if isOwner(artistId)
+        && isArtistAfter()
+        && request.resource.data.get(
+          'verified', false
+        ) == false
+        && request.resource.data.get(
+          'rating', 0
+        ) == 0
+        && request.resource.data.get(
+          'reviewCount', 0
+        ) == 0
+        && !request.resource.data.keys().hasAny([
+          'verifiedAt',
+          'ratingAvg',
+          'ratingCount',
+          'aiReviewSummary',
+          'reviewSummary'
+        ]);
+
+      // Owner may edit professional information,
+      // but not trusted rating or verification fields.
+      allow update: if (
+          isOwner(artistId)
+          && isArtist()
+          && unchanged([
+            'uid',
+            'createdAt',
+            'verified',
+            'verifiedAt',
+            'rating',
+            'reviewCount',
+            'ratingAvg',
+            'ratingCount',
+            'reviewSummary',
+            'aiReviewSummary'
+          ])
+        )
+        ||
+        (
+          isAdmin()
+          && changed().hasOnly([
+            'verified',
+            'verifiedAt'
+          ])
+          && request.resource.data.verified is bool
+        );
+
       allow delete: if false;
 
       match /portfolio/{photoId} {
         allow read: if signedIn();
-        allow write: if signedIn() && uid() == artistId;
+
+        allow create, update, delete:
+          if isOwner(artistId) && isArtist();
       }
     }
 
-    // -------------------------------------------- occasions (client drafts)
+    // ==========================================
+    // CLIENT OCCASIONS
+    // ==========================================
+
     match /occasions/{occasionId} {
-      allow read, update, delete: if signedIn() && resource.data.clientId == uid();
-      allow create: if isClient() && request.resource.data.clientId == uid();
+      allow read, delete: if signedIn()
+        && resource.data.clientId == uid();
+
+      allow create: if isClient()
+        && request.resource.data.clientId == uid();
+
+      allow update: if signedIn()
+        && resource.data.clientId == uid()
+        && unchanged(['clientId']);
     }
 
-    // --------------------------------------------------------------- bookings
-    match /bookings/{bookingId} {
-      function isClientOf(d) { return signedIn() && d.clientId == uid(); }
-      function isArtistOf(d) { return signedIn() && d.artistId == uid(); }
-      function from(s) { return resource.data.status == s; }
-      function to(s) { return request.resource.data.status == s; }
 
-      allow read: if isClientOf(resource.data) || isArtistOf(resource.data) || isAdmin();
+    // ==========================================
+    // BOOKINGS
+    // ==========================================
+
+    match /bookings/{bookingId} {
+
+      function isClientOf(d) {
+        return signedIn() && d.clientId == uid();
+      }
+
+      function isArtistOf(d) {
+        return signedIn() && d.artistId == uid();
+      }
+
+      function from(s) {
+        return resource.data.status == s;
+      }
+
+      function to(s) {
+        return request.resource.data.status == s;
+      }
+
+      allow read: if isClientOf(resource.data)
+        || isArtistOf(resource.data)
+        || isAdmin();
 
       allow create: if isClient()
         && request.resource.data.clientId == uid()
-        && request.resource.data.status == 'requested';
+        && request.resource.data.artistId is string
+        && request.resource.data.status == 'requested'
+        && exists(
+          /databases/$(database)/documents/artists/$(request.resource.data.artistId)
+        );
 
-      // The two parties may only move the booking along the workflow:
-      // requested -> offered/declined -> (countered <-> offered) -> confirmed
-      // -> on_the_way -> arrived (QR) -> completed
-      allow update: if unchanged(['clientId', 'artistId', 'createdAt']) && (
-        (isArtistOf(resource.data) && (
-             ((from('requested') || from('countered')) && (to('offered') || to('declined')))
-          || (from('confirmed') && to('on_the_way'))
-          || (from('on_the_way') && to('arrived'))
-          || (from('arrived') && to('completed'))
-          || (request.resource.data.status == resource.data.status
-              && changed().hasOnly(['brief', 'aiBrief', 'updatedAt']))
-        ))
-        ||
-        (isClientOf(resource.data) && (
-             (from('offered') && (to('confirmed') || to('countered')))
-          || ((from('requested') || from('offered') || from('countered') || from('confirmed'))
-              && to('cancelled'))
-          || (request.resource.data.status == resource.data.status
-              && changed().hasOnly(['reviewed', 'brief', 'aiBrief', 'updatedAt']))
-        ))
-      );
+      // Restrict which fields can change at each step.
+      function step(extra) {
+        return changed().hasOnly(
+          ['status', 'updatedAt', 'statusTimes']
+            .concat(extra)
+        );
+      }
+
+      function positive(field) {
+        return request.resource.data[field] is number
+          && request.resource.data[field] > 0;
+      }
+
+      // Preserve teammates' chat summary and read receipts.
+      function chatTouch() {
+        return request.resource.data.status ==
+          resource.data.status
+
+          && changed().hasOnly([
+            'lastMessage',
+            'lastMessageAt',
+            'chatRead'
+          ])
+
+          && request.resource.data.get('chatRead', {})
+            .diff(resource.data.get('chatRead', {}))
+            .affectedKeys().hasOnly([uid()])
+
+          && (
+            !changed().hasAny([
+              'lastMessage',
+              'lastMessageAt'
+            ])
+            ||
+            (
+              request.resource.data.lastMessage.senderId
+                == uid()
+              && request.resource.data.lastMessageAt
+                == request.time
+            )
+          );
+      }
+
+      allow update: if unchanged([
+          'clientId',
+          'artistId',
+          'createdAt'
+        ])
+        &&
+        (
+          (
+            (
+              isClientOf(resource.data)
+              || isArtistOf(resource.data)
+            )
+            && chatTouch()
+          )
+
+          ||
+
+          (
+            isArtistOf(resource.data)
+            &&
+            (
+              (
+                (from('requested') || from('countered'))
+                && to('offered')
+                && step(['price', 'offers'])
+                && positive('price')
+              )
+
+              ||
+
+              (
+                (from('requested') || from('countered'))
+                && to('declined')
+                && step(['declineReason'])
+              )
+
+              ||
+
+              (
+                from('confirmed')
+                && to('on_the_way')
+                && step([])
+              )
+
+              ||
+
+              (
+                from('on_the_way')
+                && to('arrived')
+                && step(['depositReleased'])
+              )
+
+              ||
+
+              (
+                from('arrived')
+                && to('completed')
+                && step([])
+              )
+
+              ||
+
+              (
+                request.resource.data.status ==
+                  resource.data.status
+                && changed().hasOnly([
+                  'brief',
+                  'aiBrief',
+                  'updatedAt'
+                ])
+              )
+            )
+          )
+
+          ||
+
+          (
+            isClientOf(resource.data)
+            &&
+            (
+              (
+                from('offered')
+                && to('confirmed')
+                && step([
+                  'depositPaid',
+                  'depositAmount'
+                ])
+                && request.resource.data.depositPaid == true
+                && positive('depositAmount')
+              )
+
+              ||
+
+              (
+                from('offered')
+                && to('countered')
+                && step([
+                  'clientCounter',
+                  'offers'
+                ])
+                && positive('clientCounter')
+              )
+
+              ||
+
+              (
+                (
+                  from('requested')
+                  || from('offered')
+                  || from('countered')
+                  || from('confirmed')
+                )
+                && to('cancelled')
+                && step(['cancelReason'])
+              )
+
+              ||
+
+              (
+                request.resource.data.status ==
+                  resource.data.status
+                && changed().hasOnly([
+                  'reviewed',
+                  'brief',
+                  'aiBrief',
+                  'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+
       allow delete: if false;
 
-      match /messages/{messageId} {
-        function booking() { return get(/databases/$(database)/documents/bookings/$(bookingId)).data; }
-        allow read: if isClientOf(booking()) || isArtistOf(booking()) || isAdmin();
-        allow create: if (isClientOf(booking()) || isArtistOf(booking()))
-          && request.resource.data.senderId == uid();
-        allow update, delete: if false;
-      }
+  // ========================================
+  // CHAT MESSAGES
+  // ========================================
+
+  match /messages/{messageId} {
+
+    function booking() {
+      return get(
+        /databases/$(database)/documents/bookings/$(bookingId)
+      ).data;
     }
 
-    // ---------------------------------------------------------------- reviews
+    allow read: if isClientOf(booking())
+      || isArtistOf(booking())
+      || isAdmin();
+
+    allow create: if (
+        isClientOf(booking())
+        || isArtistOf(booking())
+      )
+
+      && request.resource.data.senderId == uid()
+
+      && request.resource.data.keys().hasOnly([
+        'senderId',
+        'text',
+        'imageUrl',
+        'createdAt'
+      ])
+
+      && request.resource.data.createdAt
+        == request.time
+
+      && (
+        (
+          request.resource.data.get('text', null)
+            is string
+
+          && request.resource.data.text.size() > 0
+
+          && request.resource.data.text.size() <= 1000
+        )
+
+        ||
+
+        request.resource.data.get('imageUrl', null)
+          is string
+      );
+
+    allow update, delete: if false;
+  }
+}
+
+
+
+    // ==========================================
+    // REVIEWS
+    // ==========================================
+
     match /reviews/{reviewId} {
+
+      function reviewedBooking() {
+        return get(
+          /databases/$(database)/documents/bookings/$(reviewId)
+        ).data;
+      }
+
       allow read: if signedIn();
-      // Only the client of a completed booking can review it, once
-      // (the review id is the booking id).
+
       allow create: if isClient()
-        && reviewId == request.resource.data.bookingId
+        && reviewId ==
+          request.resource.data.bookingId
         && request.resource.data.clientId == uid()
-        && get(/databases/$(database)/documents/bookings/$(reviewId)).data.clientId == uid()
-        && get(/databases/$(database)/documents/bookings/$(reviewId)).data.status == 'completed'
+        && reviewedBooking().clientId == uid()
+        && reviewedBooking().status == 'completed'
+        && request.resource.data.artistId ==
+          reviewedBooking().artistId
         && request.resource.data.rating is int
-        && request.resource.data.rating >= 1 && request.resource.data.rating <= 5;
-      // Anyone can report a review; an admin can hide it.
-      allow update: if (signedIn() && changed().hasOnly(['reported', 'reportedBy', 'reportReason']))
-                    || (isAdmin() && changed().hasOnly(['reported', 'hidden']));
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.get(
+          'hidden', false
+        ) == false;
+
+      allow update: if (
+          signedIn()
+          && changed().hasOnly([
+            'reported',
+            'reportedBy',
+            'reportReason'
+          ])
+        )
+        ||
+        (
+          isAdmin()
+          && changed().hasOnly([
+            'reported',
+            'hidden'
+          ])
+        );
+
       allow delete: if isAdmin();
     }
   }

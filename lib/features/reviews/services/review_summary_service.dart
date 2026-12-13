@@ -10,7 +10,9 @@ class FirebaseReviewSummaryService {
   /// the artist document rules protect this field from client-side writes.
   Future<String> refreshAfterReview({required String artistId}) async {
     final artist = _firestore.collection('artists').doc(artistId);
-    final previous = (await artist.get()).data()?['aiReviewSummary'] as String?;
+    final data = (await artist.get()).data();
+    final previous =
+        (data?['aiReviewSummary'] ?? data?['reviewSummary']) as String?;
     return previous ?? 'Review summary is being generated after submission.';
   }
 }

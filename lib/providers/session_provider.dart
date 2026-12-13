@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
+import '../core/artist_onboarding_gate.dart';
 import '../models/app_user.dart';
 import '../services/auth_service.dart';
 import '../services/db.dart';
@@ -22,7 +23,12 @@ class SessionProvider extends ChangeNotifier {
 
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userSub;
 
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _artistSub;
+
   SessionStatus _status = SessionStatus.loading;
+
+  ArtistOnboardingStatus _artistOnboardingStatus =
+      ArtistOnboardingStatus.loading;
 
   User? _firebaseUser;
   AppUser? _user;
@@ -33,6 +39,7 @@ class SessionProvider extends ChangeNotifier {
   bool _isCompletingProfile = false;
 
   int _sessionVersion = 0;
+  int _artistWatchVersion = 0;
 
   // ==========================================
   // GETTERS
@@ -48,7 +55,15 @@ class SessionProvider extends ChangeNotifier {
 
   UserRole? get role => _user?.role;
 
-  String? get errorMessage => _errorMessage;
+  String? get errorMessage {
+    if (_status == SessionStatus.ready &&
+        _artistOnboardingStatus == ArtistOnboardingStatus.error) {
+      return 'Unable to verify your artist profile. '
+          'Please check your connection and try again.';
+    }
+
+    return _errorMessage;
+  }
 
   bool get isRegistering => _isRegistering;
 
@@ -58,10 +73,97 @@ class SessionProvider extends ChangeNotifier {
 
   bool get isReady => _status == SessionStatus.ready;
 
+  ArtistOnboardingStatus get artistOnboardingStatus => _artistOnboardingStatus;
+
+  bool get requiresArtistOnboarding =>
+      role == UserRole.artist &&
+      _artistOnboardingStatus == ArtistOnboardingStatus.incomplete;
+
   void _notifySafely() {
     if (!_disposed) {
       notifyListeners();
     }
+  }
+
+  // ==========================================
+  // ARTIST ONBOARDING LISTENER
+  // ==========================================
+
+  void _stopArtistListener() {
+    _artistWatchVersion++;
+
+    unawaited(_artistSub?.cancel());
+
+    _artistSub = null;
+
+    _artistOnboardingStatus = ArtistOnboardingStatus.loading;
+  }
+
+  void _listenToArtist(String artistUid) {
+    // Avoid creating duplicate subscriptions
+    // when the basic user profile changes.
+    if (_artistSub != null) return;
+
+    final version = ++_artistWatchVersion;
+
+    _artistOnboardingStatus = ArtistOnboardingStatus.loading;
+
+    _artistSub = Db.artists
+        .doc(artistUid)
+        .snapshots(includeMetadataChanges: true)
+        .listen(
+          (doc) {
+            if (_disposed ||
+                version != _artistWatchVersion ||
+                uid != artistUid ||
+                role != UserRole.artist) {
+              return;
+            }
+
+            // Do not mark onboarding as complete
+            // based on an unconfirmed local write.
+            if (doc.metadata.hasPendingWrites) {
+              return;
+            }
+
+            // Wait for a server snapshot before
+            // deciding that onboarding is incomplete.
+            if (doc.metadata.isFromCache) {
+              return;
+            }
+
+            _artistOnboardingStatus = ArtistOnboardingGate.fromProfile(
+              doc.data(),
+            );
+
+            _notifySafely();
+          },
+          onError: (Object error) {
+            if (_disposed ||
+                version != _artistWatchVersion ||
+                uid != artistUid) {
+              return;
+            }
+
+            debugPrint('Artist profile error: $error');
+
+            _artistOnboardingStatus = ArtistOnboardingStatus.error;
+
+            _notifySafely();
+          },
+        );
+  }
+
+  // Called after the onboarding transaction
+  // has successfully completed.
+  void markArtistOnboardingSaved(String artistUid) {
+    if (_disposed || uid != artistUid || role != UserRole.artist) {
+      return;
+    }
+
+    _artistOnboardingStatus = ArtistOnboardingStatus.completed;
+
+    _notifySafely();
   }
 
   // ==========================================
@@ -77,7 +179,11 @@ class SessionProvider extends ChangeNotifier {
         if (_disposed) return;
 
         _sessionVersion++;
+
         unawaited(_userSub?.cancel());
+        _userSub = null;
+
+        _stopArtistListener();
 
         _user = null;
         _status = SessionStatus.error;
@@ -101,21 +207,21 @@ class SessionProvider extends ChangeNotifier {
     final version = ++_sessionVersion;
 
     unawaited(_userSub?.cancel());
+
     _userSub = null;
+
+    _stopArtistListener();
 
     _firebaseUser = fbUser;
     _user = null;
     _errorMessage = null;
 
-    // No authenticated account.
     if (fbUser == null) {
       _status = SessionStatus.signedOut;
       _notifySafely();
       return;
     }
 
-    // An authenticated account exists.
-    // Load its Firestore profile.
     _status = SessionStatus.loading;
     _notifySafely();
 
@@ -140,13 +246,23 @@ class SessionProvider extends ChangeNotifier {
                   throw StateError('Invalid user role');
                 }
 
-                _user = AppUser.fromDoc(doc);
+                _user = AppUser.fromDoc(doc, privateEmail: fbUser.email);
+
                 _status = SessionStatus.ready;
+
+                // Only artists need onboarding.
+                if (_user!.role == UserRole.artist) {
+                  _listenToArtist(fbUser.uid);
+                } else {
+                  _stopArtistListener();
+                }
 
                 if (!wasReady) {
                   unawaited(PushService.registerUser(fbUser.uid));
                 }
               } catch (error) {
+                _stopArtistListener();
+
                 _user = null;
                 _status = SessionStatus.error;
 
@@ -155,32 +271,31 @@ class SessionProvider extends ChangeNotifier {
                 debugPrint('Invalid profile: $error');
               }
             } else {
+              _stopArtistListener();
+
               _user = null;
 
               if (doc.metadata.isFromCache) {
-                // A missing cached document does not
-                // necessarily mean the profile is missing.
                 _status = SessionStatus.error;
 
                 _errorMessage =
                     'Unable to verify your profile. '
                     'Check your connection and try again.';
               } else {
-                // Firestore confirmed the profile
-                // does not exist.
                 _status = SessionStatus.needsProfile;
               }
             }
 
             _notifySafely();
           },
-
           onError: (Object error) {
             if (_disposed || version != _sessionVersion) {
               return;
             }
 
             debugPrint('User profile error: $error');
+
+            _stopArtistListener();
 
             _user = null;
             _status = SessionStatus.error;
@@ -204,7 +319,10 @@ class SessionProvider extends ChangeNotifier {
     _sessionVersion++;
 
     unawaited(_userSub?.cancel());
+
     _userSub = null;
+
+    _stopArtistListener();
 
     _status = SessionStatus.loading;
     _errorMessage = null;
@@ -302,12 +420,11 @@ class SessionProvider extends ChangeNotifier {
       'photoUrl': ?photoUrl,
     });
 
-    // Keep the public artist profile synchronized.
-    if (u.role == UserRole.artist && (name != null || photoUrl != null)) {
-      await Db.artists.doc(u.uid).update({
-        'displayName': ?name,
-        'photoUrl': ?photoUrl,
-      });
+    // Synchronize the artist's photo.
+    // Do not overwrite the professional business
+    // name with the user's personal name.
+    if (u.role == UserRole.artist && photoUrl != null) {
+      await Db.artists.doc(u.uid).update({'photoUrl': photoUrl});
     }
   }
 
@@ -327,8 +444,6 @@ class SessionProvider extends ChangeNotifier {
     } catch (error) {
       debugPrint('FCM cleanup failed during logout: $error');
     } finally {
-      // Firebase logout must still be attempted,
-      // even when notification cleanup fails.
       await AuthService.signOut();
     }
   }
@@ -340,10 +455,13 @@ class SessionProvider extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+
     _sessionVersion++;
 
     unawaited(_authSub?.cancel());
     unawaited(_userSub?.cancel());
+
+    _stopArtistListener();
 
     super.dispose();
   }

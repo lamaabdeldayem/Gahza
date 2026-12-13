@@ -161,6 +161,15 @@ class Booking {
     this.createdAt,
     this.updatedAt,
     this.statusTimes = const {},
+    this.place = 'home',
+    this.estimateMin = 0,
+    this.estimateMax = 0,
+    this.cancelReason,
+    this.declineReason,
+    this.lastMessageText,
+    this.lastMessageSenderId,
+    this.lastMessageAt,
+    this.chatRead = const {},
   });
 
   final String id;
@@ -204,12 +213,53 @@ class Booking {
   /// When each status was reached: {'confirmed': DateTime, ...}
   final Map<String, DateTime> statusTimes;
 
+  /// 'home' or 'venue' (location.place).
+  final String place;
+
+  /// Price range the client saw when sending the request.
+  final double estimateMin;
+  final double estimateMax;
+  final String? cancelReason;
+  final String? declineReason;
+
+  // Chat summary, written together with each message (see ChatRepository).
+  final String? lastMessageText;
+  final String? lastMessageSenderId;
+  final DateTime? lastMessageAt;
+
+  /// uid -> when that person last opened the chat.
+  final Map<String, DateTime> chatRead;
+
+  bool get hasMessages => lastMessageSenderId != null;
+
+  /// True when the other person wrote after [uid] last opened the chat.
+  bool hasUnreadFor(String? uid) {
+    if (uid == null || lastMessageSenderId == null || lastMessageSenderId == uid) return false;
+    final at = lastMessageAt;
+    if (at == null) return false;
+    final read = chatRead[uid];
+    return read == null || read.isBefore(at);
+  }
+
+  /// The artist's latest offer note, if any.
+  String? get lastArtistNote {
+    for (final o in offers.reversed) {
+      if (o.by == 'artist') return o.note;
+    }
+    return null;
+  }
+
   double get total => (price ?? 0) + travelFee;
   int get serviceCount => people.fold(0, (n, p) => n + p.serviceIds.length);
 
   factory Booking.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? const {};
     final times = <String, DateTime>{};
+    final read = <String, DateTime>{};
+    (d['chatRead'] as Map?)?.forEach((k, v) {
+      if (v is Timestamp) read[k as String] = v.toDate();
+    });
+    final last = (d['lastMessage'] as Map?)?.cast<String, dynamic>();
     (d['statusTimes'] as Map?)?.forEach((k, v) {
       if (v is Timestamp) times[k as String] = v.toDate();
     });
@@ -254,6 +304,15 @@ class Booking {
       createdAt: (d['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (d['updatedAt'] as Timestamp?)?.toDate(),
       statusTimes: times,
+      place: ((d['location'] as Map?)?['place'] ?? 'home') as String,
+      estimateMin: (d['estimateMin'] as num? ?? 0).toDouble(),
+      estimateMax: (d['estimateMax'] as num? ?? 0).toDouble(),
+      cancelReason: d['cancelReason'] as String?,
+      declineReason: d['declineReason'] as String?,
+      lastMessageText: last?['text'] as String?,
+      lastMessageSenderId: last?['senderId'] as String?,
+      lastMessageAt: (d['lastMessageAt'] as Timestamp?)?.toDate(),
+      chatRead: read,
     );
   }
 }

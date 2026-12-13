@@ -28,9 +28,10 @@ class ArtistService {
       (c) => c.name == m['category'],
       orElse: () => ServiceCategory.makeup,
     ),
-    priceMin: (m['priceMin'] as num? ?? 0).toDouble(),
-    priceMax: (m['priceMax'] as num? ?? 0).toDouble(),
-    minutes: (m['minutes'] as num? ?? 60).toInt(),
+    priceMin: ((m['priceFrom'] ?? m['priceMin']) as num? ?? 0).toDouble(),
+    priceMax: ((m['priceMax'] ?? m['priceFrom'] ?? m['priceMin']) as num? ?? 0)
+        .toDouble(),
+    minutes: ((m['durationMin'] ?? m['minutes']) as num? ?? 60).toInt(),
   );
 
   Map<String, dynamic> toMap() => {
@@ -40,6 +41,8 @@ class ArtistService {
     'priceMin': priceMin,
     'priceMax': priceMax,
     'minutes': minutes,
+    'priceFrom': priceMin,
+    'durationMin': minutes,
   };
 }
 
@@ -55,6 +58,7 @@ class ArtistProfile {
     this.services = const [],
     this.styleTags = const [],
     this.travelFee = 0,
+    this.travelRadiusKm = 0,
     this.lat,
     this.lng,
     this.rating = 0,
@@ -63,6 +67,7 @@ class ArtistProfile {
     this.blockedDates = const [],
     this.instagram,
     this.reviewSummary,
+    this.coverUrl,
   });
 
   final String uid;
@@ -76,6 +81,7 @@ class ArtistProfile {
   /// Union of the AI tags of the portfolio photos (look matcher index).
   final List<String> styleTags;
   final double travelFee;
+  final double travelRadiusKm;
   final double? lat;
   final double? lng;
   final double rating;
@@ -86,6 +92,9 @@ class ArtistProfile {
   final List<String> blockedDates;
   final String? instagram;
   final String? reviewSummary;
+
+  /// Best portfolio photo, shown on Home cards and the profile header.
+  final String? coverUrl;
 
   double get priceFrom => services.isEmpty
       ? 0
@@ -98,7 +107,7 @@ class ArtistProfile {
 
   factory ArtistProfile.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? const {};
-    final geo = d['location'];
+    final geo = d['baseLocation'] ?? d['location'];
     return ArtistProfile(
       uid: doc.id,
       displayName: (d['displayName'] ?? '') as String,
@@ -111,10 +120,9 @@ class ArtistProfile {
             (e) => ArtistService.fromMap(Map<String, dynamic>.from(e as Map)),
           )
           .toList(),
-      styleTags: StyleTags.validateTags(
-        List<String>.from(d['styleTags'] ?? const []),
-      ),
+      styleTags: List<String>.from(d['styleTags'] ?? const []),
       travelFee: (d['travelFee'] as num? ?? 0).toDouble(),
+      travelRadiusKm: (d['travelRadiusKm'] as num? ?? 0).toDouble(),
       lat: geo is GeoPoint ? geo.latitude : null,
       lng: geo is GeoPoint ? geo.longitude : null,
       rating: (d['rating'] as num? ?? 0).toDouble(),
@@ -123,6 +131,7 @@ class ArtistProfile {
       blockedDates: List<String>.from(d['blockedDates'] ?? const []),
       instagram: d['instagram'] as String?,
       reviewSummary: (d['aiReviewSummary'] ?? d['reviewSummary']) as String?,
+      coverUrl: d['coverUrl'] as String?,
     );
   }
 
@@ -134,11 +143,14 @@ class ArtistProfile {
     'areas': areas,
     'occasions': occasions,
     'services': services.map((s) => s.toMap()).toList(),
-    'styleTags': StyleTags.validateTags(styleTags),
+    'styleTags': styleTags,
     'travelFee': travelFee,
+    'travelRadiusKm': travelRadiusKm,
     'location': lat == null || lng == null ? null : GeoPoint(lat!, lng!),
+    'baseLocation': lat == null || lng == null ? null : GeoPoint(lat!, lng!),
     'blockedDates': blockedDates,
     'instagram': instagram,
+    'coverUrl': coverUrl,
   };
 
   ArtistProfile copyWith({
@@ -150,10 +162,12 @@ class ArtistProfile {
     List<ArtistService>? services,
     List<String>? styleTags,
     double? travelFee,
+    double? travelRadiusKm,
     double? lat,
     double? lng,
     List<String>? blockedDates,
     String? instagram,
+    String? coverUrl,
   }) => ArtistProfile(
     uid: uid,
     displayName: displayName ?? this.displayName,
@@ -164,6 +178,7 @@ class ArtistProfile {
     services: services ?? this.services,
     styleTags: styleTags ?? this.styleTags,
     travelFee: travelFee ?? this.travelFee,
+    travelRadiusKm: travelRadiusKm ?? this.travelRadiusKm,
     lat: lat ?? this.lat,
     lng: lng ?? this.lng,
     rating: rating,
@@ -172,6 +187,7 @@ class ArtistProfile {
     blockedDates: blockedDates ?? this.blockedDates,
     instagram: instagram ?? this.instagram,
     reviewSummary: reviewSummary,
+    coverUrl: coverUrl ?? this.coverUrl,
   );
 }
 

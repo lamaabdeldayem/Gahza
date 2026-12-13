@@ -1,51 +1,142 @@
+
 rules_version = '2';
 
-// Photos: profile pictures, artist portfolios, reference looks, review photos.
 service firebase.storage {
   match /b/{bucket}/o {
-    function signedIn() { return request.auth != null; }
-    function isImage() {
-      return request.resource.contentType.matches('image/.*')
-        && request.resource.size < 8 * 1024 * 1024;
+
+    // ==========================================
+    // HELPERS
+    // ==========================================
+
+    function signedIn() {
+      return request.auth != null;
     }
 
-    // users/{uid}/... : avatar, reference looks, selfies
-    // User profile picture.
+    function isOwner(userId) {
+      return signedIn()
+        && request.auth.uid == userId;
+    }
+
+    function isImage() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches(
+          'image/.*'
+        );
+    }
+
+    function isArtist() {
+      return signedIn()
+        && firestore.get(
+          /databases/(default)/documents/users/$(request.auth.uid)
+        ).data.role == 'artist';
+    }
+
+    function bookingData(bookingId) {
+      return firestore.get(
+        /databases/(default)/documents/bookings/$(bookingId)
+      ).data;
+    }
+
+    function isBookingParticipant(bookingId) {
+      return signedIn()
+        && (
+          bookingData(bookingId).clientId ==
+            request.auth.uid
+          ||
+          bookingData(bookingId).artistId ==
+            request.auth.uid
+        );
+    }
+
+    function isBookingClient(bookingId) {
+      return signedIn()
+        && bookingData(bookingId).clientId ==
+          request.auth.uid;
+    }
+
+    // ==========================================
+    // PROFILE PICTURES
+    // ==========================================
+
     match /users/{userId}/avatar.jpg {
       allow read: if signedIn();
-      allow create, update: if signedIn()
-        && request.auth.uid == userId
-        && request.resource.contentType == 'image/jpeg'
-        && request.resource.size < 5 * 1024 * 1024;
-      allow delete: if signedIn() && request.auth.uid == userId;
+
+      allow create, update: if isOwner(userId)
+        && isImage()
+        && request.resource.contentType ==
+          'image/jpeg';
+
+      allow delete: if isOwner(userId);
     }
 
-    // Other user images.
+    // ==========================================
+    // OTHER PRIVATE USER IMAGES
+    // ==========================================
+
     match /users/{userId}/{firstSegment}/{remainingPaths=**} {
-    allow read: if signedIn();
-      allow create, update: if signedIn()
-        && request.auth.uid == userId
+
+      allow read: if isOwner(userId)
+        && firstSegment != 'avatar.jpg';
+
+      allow create, update: if isOwner(userId)
         && firstSegment != 'avatar.jpg'
         && isImage();
-      allow delete: if signedIn() && request.auth.uid == userId;
+
+      allow delete: if isOwner(userId)
+        && firstSegment != 'avatar.jpg';
     }
-    // artists/{uid}/portfolio/...
-    match /artists/{artistId}/{allPaths=**} {
+
+    // ==========================================
+    // ARTIST PORTFOLIO IMAGES
+    // ==========================================
+
+    match /artists/{artistId}/portfolio/{allPaths=**} {
       allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == artistId && isImage();
-      allow delete: if signedIn() && request.auth.uid == artistId;
+
+      allow create, update: if isOwner(artistId)
+        && isArtist()
+        && isImage();
+
+      allow delete: if isOwner(artistId)
+        && isArtist();
     }
-    // reviews/{bookingId}/{clientUid}/...
+
+    // ==========================================
+    // REVIEW IMAGES
+    // ==========================================
+
     match /reviews/{bookingId}/{clientId}/{file} {
-      allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == clientId && isImage();
-      allow delete: if signedIn() && request.auth.uid == clientId;
+
+      allow read: if signedIn()
+        && firestore.exists(
+          /databases/(default)/documents/reviews/$(bookingId)
+        );
+
+      allow create, update: if isOwner(clientId)
+        && isBookingClient(bookingId)
+        && bookingData(bookingId).status == 'completed'
+        && isImage();
+
+      allow delete: if isOwner(clientId)
+        && isBookingClient(bookingId);
     }
-    // chat images: bookings/{bookingId}/{senderUid}/...
+
+    // ==========================================
+    // PRIVATE CHAT IMAGES
+    // ==========================================
+
     match /bookings/{bookingId}/{senderId}/{file} {
-      allow read: if signedIn();
-      allow create, update: if signedIn() && request.auth.uid == senderId && isImage();
-      allow delete: if signedIn() && request.auth.uid == senderId;
+
+      allow read: if isBookingParticipant(bookingId);
+
+      allow create, update: if isOwner(senderId)
+        && isBookingParticipant(bookingId)
+        && isImage();
+
+      allow delete: if isOwner(senderId)
+        && isBookingParticipant(bookingId);
     }
   }
 }
