@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import 'core/app_routes.dart';
 import 'core/artist_onboarding_gate.dart';
@@ -194,8 +195,16 @@ GoRouter buildRouter(SessionProvider session) {
           shell: shell,
           items: [
             const NavItem(Icons.home_outlined, Icons.home, 'Home'),
-            const NavItem(Icons.auto_awesome_outlined, Icons.auto_awesome, 'Match'),
-            const NavItem(Icons.event_note_outlined, Icons.event_note, 'Bookings'),
+            const NavItem(
+              Icons.auto_awesome_outlined,
+              Icons.auto_awesome,
+              'Match',
+            ),
+            const NavItem(
+              Icons.event_note_outlined,
+              Icons.event_note,
+              'Bookings',
+            ),
             NavItem(
               Icons.chat_bubble_outline,
               Icons.chat_bubble,
@@ -286,10 +295,7 @@ GoRouter buildRouter(SessionProvider session) {
 
       // Temporary Part 3 test access; production workflows use the routes
       // above and the booking/review integrations below.
-      GoRoute(
-        path: '/part3-test',
-        builder: (_, _) => const Part3Dashboard(),
-      ),
+      GoRoute(path: '/part3-test', builder: (_, _) => const Part3Dashboard()),
       GoRoute(
         path: '/part3/review-summary',
         builder: (_, state) => ReviewSummaryScreen(
@@ -546,7 +552,9 @@ GoRouter buildRouter(SessionProvider session) {
         action: FilledButton(
           onPressed: () {
             final role = session.role;
-            context.go(role == null ? AppRoutes.login : AppRoutes.homeFor(role));
+            context.go(
+              role == null ? AppRoutes.login : AppRoutes.homeFor(role),
+            );
           },
           child: Text(context.tr('Go back home', 'ارجعي للرئيسية')),
         ),

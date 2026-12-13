@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 
 import '../core/constants.dart';
 import 'ai_prompts.dart';
@@ -10,22 +12,36 @@ import 'ai_prompts.dart';
 class AIService {
   static const requestTimeout = Duration(seconds: 30);
   static const fallbackMessage = 'AI unavailable \u2014 continue without it';
+  static const modelName = 'gemini-2.5-flash';
 
-  GenerativeModel _model({Schema? schema}) =>
-      FirebaseAI.googleAI().generativeModel(
-        model: 'gemini-2.5-flash',
-        generationConfig: schema == null
-            ? null
-            : GenerationConfig(
-                responseMimeType: 'application/json',
-                responseSchema: schema,
-              ),
+  GenerativeModel _model({Schema? schema}) => _createModel(schema: schema);
+
+  GenerativeModel _createModel({Schema? schema}) {
+    if (kDebugMode) {
+      final app = Firebase.app();
+      debugPrint(
+        '[Gemini] creating model=$modelName project=${app.options.projectId} '
+        'app=${app.options.appId} structured=${schema != null}',
       );
+    }
+    return FirebaseAI.googleAI().generativeModel(
+      model: modelName,
+      generationConfig: schema == null
+          ? null
+          : GenerationConfig(
+              responseMimeType: 'application/json',
+              responseSchema: schema,
+            ),
+    );
+  }
 
   Future<String> _send(List<Content> content, {Schema? schema}) async {
     Object? last;
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
+        if (kDebugMode) {
+          debugPrint('[Gemini] request attempt=${attempt + 1}/2');
+        }
         final result = await _model(
           schema: schema,
         ).generateContent(content).timeout(requestTimeout);
@@ -33,9 +49,13 @@ class AIService {
         if (text == null || text.trim().isEmpty) {
           throw const FormatException('Empty AI response');
         }
+        if (kDebugMode) {
+          debugPrint('[Gemini] response received characters=${text.length}');
+        }
         return text;
       } catch (error) {
         last = error;
+        _logFailure('request attempt=${attempt + 1}', error);
         if (attempt == 0) {
           await Future<void>.delayed(const Duration(milliseconds: 400));
         }
@@ -47,7 +67,8 @@ class AIService {
   Future<String> generateText(String prompt) async {
     try {
       return await _send([Content.text(prompt)]);
-    } catch (_) {
+    } catch (error) {
+      _logFailure('generateText fallback', error);
       throw Exception(fallbackMessage);
     }
   }
@@ -92,7 +113,8 @@ class AIService {
         'occasions': (data['occasions'] as List).whereType<String>().toList(),
         'estimatedDurationMin': data['estimatedDurationMin'],
       };
-    } catch (_) {
+    } catch (error) {
+      _logFailure('analyzeImage fallback', error);
       return null;
     }
   }
@@ -124,7 +146,8 @@ class AIService {
         'summary': summary.length > 500 ? summary.substring(0, 500) : summary,
         'estDurationMin': data['estDurationMin'],
       };
-    } catch (_) {
+    } catch (error) {
+      _logFailure('generateBookingBriefData fallback', error);
       return null;
     }
   }
@@ -142,10 +165,51 @@ class AIService {
       if (value is! String || value.trim().isEmpty) return null;
       final summary = value.trim();
       return summary.length > 500 ? summary.substring(0, 500) : summary;
-    } catch (_) {
+    } catch (error) {
+      _logFailure('summarizeReviews fallback', error);
       return null;
     }
   }
+
+  void _logFailure(String operation, Object error) {
+    if (!kDebugMode) return;
+
+    final details = switch (error) {
+      FirebaseAIException(:final message) =>
+        'FirebaseAIException message=${_sanitize(message)}',
+      FirebaseException(:final code, :final message, :final plugin) =>
+        'FirebaseException plugin=$plugin code=$code message=${_sanitize(message ?? 'no message')}',
+      TimeoutException(:final message) =>
+        'TimeoutException message=${_sanitize(message ?? 'request timeout')}',
+      FormatException(:final message) =>
+        'FormatException message=${_sanitize(message)}',
+      _ => '${error.runtimeType} message=${_sanitize(error.toString())}',
+    };
+    debugPrint(
+      '[Gemini] failure operation=$operation code=${_errorCode(error)} $details',
+    );
+  }
+
+  String _errorCode(Object error) {
+    if (error case FirebaseException(:final code)) return code;
+    final message = error is FirebaseAIException
+        ? error.message
+        : error.toString();
+    return RegExp(r'\b[A-Z][A-Z0-9_]{2,}\b').firstMatch(message)?.group(0) ??
+        'unknown';
+  }
+
+  String _sanitize(String value) => value
+      .replaceAll(RegExp(r'AIza[\w-]{20,}'), '[redacted-api-key]')
+      .replaceAll(
+        RegExp(r'Bearer\s+\S+', caseSensitive: false),
+        'Bearer [redacted]',
+      )
+      .replaceAll(
+        RegExp(r'(token|key|api_key)=([^\s&]+)', caseSensitive: false),
+        r'\1=[redacted]',
+      )
+      .replaceAll(RegExp(r'eyJ[\w-]+\.[\w-]+\.[\w-]+'), '[redacted-token]');
 
   String _redact(String value) => value
       .replaceAll(RegExp(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}'), '[redacted email]')
