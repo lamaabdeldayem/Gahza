@@ -309,6 +309,52 @@ service cloud.firestore {
           && request.resource.data[field] > 0;
       }
 
+      function validAiBriefUpdate() {
+        let brief = request.resource.data.get('brief', null);
+        let ai = request.resource.data.get('aiBrief', null);
+
+        return from('requested')
+          && request.resource.data.status == resource.data.status
+          && changed().hasOnly([
+            'brief',
+            'aiBrief',
+            'updatedAt'
+          ])
+          && request.resource.data.updatedAt == request.time
+          && brief is string
+          && brief.size() > 0
+          && brief.size() <= 500
+          && ai is map
+          && ai.keys().hasOnly([
+            'tags',
+            'summary',
+            'estDurationMin',
+            'suggestedMin',
+            'suggestedMax'
+          ])
+          && ai.get('tags', []) is list
+          && ai.get('summary', '') is string
+          && ai.get('summary', '').size() > 0
+          && ai.get('summary', '').size() <= 500
+          && ai.get('estDurationMin', -1) is int
+          && ai.get('estDurationMin', -1) >= 0
+          && ai.get('suggestedMin', -1) is number
+          && ai.get('suggestedMin', -1) >= 0
+          && ai.get('suggestedMax', -1) is number
+          && ai.get('suggestedMax', -1) >= ai.get('suggestedMin', -1);
+      }
+
+      function validReviewedUpdate() {
+        return request.resource.data.status == resource.data.status
+          && changed().hasOnly(['reviewed', 'updatedAt'])
+          && changed().hasAny(['reviewed'])
+          && request.resource.data.reviewed is bool
+          && (
+            !changed().hasAny(['updatedAt'])
+            || request.resource.data.updatedAt == request.time
+          );
+      }
+
       // Preserve teammates' chat summary and read receipts.
       function chatTouch() {
         return request.resource.data.status ==
@@ -421,15 +467,7 @@ service cloud.firestore {
 
               ||
 
-              (
-                request.resource.data.status ==
-                  resource.data.status
-                && changed().hasOnly([
-                  'brief',
-                  'aiBrief',
-                  'updatedAt'
-                ])
-              )
+              validAiBriefUpdate()
             )
           )
 
@@ -477,16 +515,8 @@ service cloud.firestore {
 
               ||
 
-              (
-                request.resource.data.status ==
-                  resource.data.status
-                && changed().hasOnly([
-                  'reviewed',
-                  'brief',
-                  'aiBrief',
-                  'updatedAt'
-                ])
-              )
+              validReviewedUpdate()
+              || validAiBriefUpdate()
             )
           )
         );

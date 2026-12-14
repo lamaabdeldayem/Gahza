@@ -103,6 +103,16 @@ before(async () => {
       artistId: "artist1",
       status: "completed",
     });
+
+    await setDoc(doc(db, "bookings", "briefBooking"), {
+      clientId: "client1",
+      artistId: "artist1",
+      status: "requested",
+      price: null,
+      brief: null,
+      aiBrief: null,
+      updatedAt: null,
+    });
   });
 });
 
@@ -360,6 +370,66 @@ test("Unrelated user cannot read booking", async () => {
     getDoc(
       doc(dbFor("other1"), "bookings", "booking1")
     )
+  );
+});
+
+const validBrief = {
+  brief: "Soft glam makeup and bridal hairstyle for the bride.",
+  aiBrief: {
+    tags: ["soft glam", "hollywood waves"],
+    summary: "Soft glam makeup and bridal hairstyle for the bride.",
+    estDurationMin: 180,
+    suggestedMin: 3500,
+    suggestedMax: 5000,
+  },
+  updatedAt: serverTimestamp(),
+};
+
+test("Booking client can save brief, aiBrief and updatedAt together", async () => {
+  await assertSucceeds(
+    updateDoc(doc(dbFor("client1"), "bookings/briefBooking"), validBrief)
+  );
+});
+
+test("Unrelated user cannot modify the AI brief fields", async () => {
+  await assertFails(
+    updateDoc(doc(dbFor("other1"), "bookings/briefBooking"), validBrief)
+  );
+});
+
+test("AI brief cannot change booking status or price", async () => {
+  await assertFails(
+    updateDoc(doc(dbFor("client1"), "bookings/briefBooking"), {
+      ...validBrief,
+      status: "offered",
+    })
+  );
+  await assertFails(
+    updateDoc(doc(dbFor("client1"), "bookings/briefBooking"), {
+      ...validBrief,
+      price: 1,
+    })
+  );
+});
+
+test("Invalid AI brief field types are rejected", async () => {
+  await assertFails(
+    updateDoc(doc(dbFor("client1"), "bookings/briefBooking"), {
+      ...validBrief,
+      brief: 123,
+    })
+  );
+  await assertFails(
+    updateDoc(doc(dbFor("client1"), "bookings/briefBooking"), {
+      ...validBrief,
+      aiBrief: "not a map",
+    })
+  );
+  await assertFails(
+    updateDoc(doc(dbFor("client1"), "bookings/briefBooking"), {
+      ...validBrief,
+      updatedAt: "not a timestamp",
+    })
   );
 });
 
