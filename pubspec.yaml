@@ -21,7 +21,6 @@ dependencies:
   cloud_firestore: ^7.2.0
   firebase_storage: ^14.1.0
   firebase_messaging: ^17.1.0
-  firebase_ai: ^5.2.0 # Gemini through Firebase AI Logic
   flutter_local_notifications: ^23.0.0
 
   # D state · E navigation
@@ -46,6 +45,7 @@ dependencies:
   google_fonts: ^9.0.0
   firebase_app_check: ^0.5.2
   google_maps_flutter: ^2.20.1
+  cloud_functions: ^7.1.0
 
 dev_dependencies:
   flutter_test:

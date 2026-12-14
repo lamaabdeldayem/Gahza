@@ -14,7 +14,7 @@ client's dream look to artists whose portfolios show that style.
 Flutter app ──► Firebase Auth            (email / Google, persistent session)
    │       ──► Cloud Firestore          (all app data, live streams)
    │       ──► Firebase Storage         (photos)
-   │       ──► Firebase AI Logic        (Gemini vision)
+   │       ──► Cloud Function tagLook   (Gemini vision, key kept on the server)
    │       ──► Nominatim (REST)         (GPS position → street address)
    │       ◄── FCM                      (push)
 Cloud Functions (Node 22) ── Firestore triggers ──► FCM, artist ratings, reminders
@@ -96,7 +96,7 @@ The Cloud Functions handle everything that needs server trust:
 
 | API | Used for | Notes |
 |---|---|---|
-| Gemini via Firebase AI Logic | Portfolio auto-tagging and the look matcher | No API key in the app |
+| Gemini API (REST, called from Cloud Functions) | Portfolio auto-tagging and the look matcher (`tagLook`), AI review summary (`onReviewWritten`) | Free-tier key stored as the `GEMINI_API_KEY` Functions secret, never in the app |
 | Nominatim `GET /reverse` (REST, `http`) | *Use my current location* in the booking form: the GPS position becomes a street address the client can complete | Keyless. If Nominatim fails, the client types the address |
 | FCM | Push notifications, sent by Cloud Functions | Tokens are stored on `users/{uid}` |
 

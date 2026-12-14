@@ -3,6 +3,7 @@
 // Reads artist data from Firestore as live streams (requirement C + D).
 // Screens never call Firestore directly: they use this class.
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:image_picker/image_picker.dart';
 
 import '../models/artist.dart';
@@ -88,8 +89,9 @@ class ArtistRepository {
     LookAnalysis? analysis;
     Object? aiError;
     try {
-      analysis = await AiService.tagLook(bytes);
+      analysis = await AiService.tagLook(bytes, mimeType: file.mimeType ?? 'image/jpeg');
     } catch (e) {
+      debugPrint('Portfolio tagging failed: $e');
       aiError = e;
     }
     final url = await urlFuture;

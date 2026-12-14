@@ -1,12 +1,11 @@
 // Unit tests for the features added on top of main: the AI look matcher's
-// ranking, the AI booking brief formatter, the QR check-in code check and
-// the Nominatim (REST) address parser.
+// ranking, the QR check-in code check and the Nominatim (REST) address
+// parser.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zaffa/core/look_matcher.dart';
 import 'package:zaffa/features/booking/qr_scan_screen.dart';
 import 'package:zaffa/models/artist.dart';
 import 'package:zaffa/services/address_service.dart';
-import 'package:zaffa/services/ai_service.dart';
 
 ArtistProfile artist(
   String id, {
@@ -57,24 +56,6 @@ void main() {
     test('wrong or empty codes fail', () {
       expect(checkInCodeMatches('ABCD2345EFGH6780', 'ABCD2345EFGH6789'), isFalse);
       expect(checkInCodeMatches('', ''), isFalse);
-    });
-  });
-
-  group('AI booking brief', () {
-    test('formats the JSON into readable lines', () {
-      final text = AiService.formatBrief(
-        '{"look":"Soft glam, nude lip","hair":"Low bun","timeline":"Bride 12:00, mother 14:00",'
-        '"minutes":210,"priceMin":4500,"priceMax":6000,"tips":"Bring a veil pin"}',
-      );
-      expect(text, contains('Look: Soft glam, nude lip'));
-      expect(text, contains('About 210 min'));
-      expect(text, contains('EGP 4500–6000'));
-      expect(text.split('\n'), hasLength(6));
-    });
-
-    test('empty answers throw', () {
-      expect(() => AiService.formatBrief(''), throwsFormatException);
-      expect(() => AiService.formatBrief('{}'), throwsFormatException);
     });
   });
 

@@ -57,7 +57,7 @@ Booking workflow: `requested → offered ⇄ countered → confirmed (deposit) �
 | C · Backend | Firestore collections above, Storage for all photos, role-based rules that also enforce the workflow transitions. REST: **Nominatim** `/reverse` (GPS → street address in the booking form, `services/address_service.dart`) |
 | D · State | Provider: `SessionProvider`, `SettingsProvider`, `DiscoverFilters`. `StreamProvider<LiveData<…>>` on every live screen: discover, artist profile, bookings, booking details, chat, portfolio, look matcher, admin queues, review |
 | E · Navigation | go_router: role guards, `StatefulShellRoute` tabs per role, `/artist/:artistId`, `/booking/:bookingId{,/review,/scan}`, `/chat/:bookingId`, push deep links |
-| F · AI | Gemini via Firebase AI Logic: **portfolio auto-tagging** and the **look matcher** (vision, JSON forced to a closed enum of style tags) |
+| F · AI | Gemini (free tier) through Cloud Functions: **portfolio auto-tagging** and the **look matcher** (`tagLook`, vision, JSON forced to a closed enum of style tags) and an **AI review summary** on the artist profile. The key is a Functions secret (`GEMINI_API_KEY`), never in the app |
 | G · Media/device | Camera + gallery (avatar, portfolio, reference look, chat, review photos), **GPS** (artist base location, client address), **QR** show + scan |
 | H · Push | FCM via Cloud Functions on request, offer, counter, confirm, cancel, on the way, check-in, completed, chat, new review, day-before reminder; tap opens the booking |
 | I · Local | Hive: theme/language, booking request drafts, favourite artists |
