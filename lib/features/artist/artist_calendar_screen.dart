@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/layout.dart';
 import '../../core/constants.dart';
 import '../../core/l10n.dart';
 import '../../core/live_data.dart';
@@ -58,12 +59,14 @@ class _ArtistCalendarScreenState extends State<ArtistCalendarScreen> {
                   title: context.tr('Finish your artist profile first', 'كمّلي بروفايلك الأول'),
                 );
               }
-              return StreamBuilder<List<Booking>>(
-                stream: _bookings,
-                builder: (context, snap) => _CalendarBody(
-                  artist: artist,
-                  bookings: snap.data ?? const [],
-                  bookingsError: snap.hasError,
+              return ContentWidth(
+                child: StreamBuilder<List<Booking>>(
+                  stream: _bookings,
+                  builder: (context, snap) => _CalendarBody(
+                    artist: artist,
+                    bookings: snap.data ?? const [],
+                    bookingsError: snap.hasError,
+                  ),
                 ),
               );
           }

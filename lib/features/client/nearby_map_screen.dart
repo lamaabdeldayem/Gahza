@@ -128,6 +128,7 @@ class _NearbyMapScreenState extends State<NearbyMapScreen> {
               ),
           };
 
+          final side = MediaQuery.paddingOf(context);
           return Stack(
             children: [
               GoogleMap(
@@ -149,13 +150,13 @@ class _NearbyMapScreenState extends State<NearbyMapScreen> {
               if (snap.hasData && pinned.isEmpty)
                 Positioned(
                   top: 12,
-                  left: 16,
-                  right: 16,
+                  left: 16 + side.left,
+                  right: 16 + side.right,
                   child: _Note(context.tr('No artists have pinned their studio yet.',
                       'لسه مفيش أرتستات حددوا مكان الاستوديو.')),
                 ),
               PositionedDirectional(
-                end: 16,
+                end: 16 + (Directionality.of(context) == TextDirection.ltr ? side.right : side.left),
                 bottom: _selected == null ? 24 : 150,
                 child: FloatingActionButton.small(
                   heroTag: 'nearby-me',
@@ -166,17 +167,24 @@ class _NearbyMapScreenState extends State<NearbyMapScreen> {
                   child: const Icon(Icons.my_location_rounded),
                 ),
               ),
+              // Kept clear of the notch / Dynamic Island in landscape and
+              // card-sized (not stretched) on wide screens.
               if (_selected != null)
                 Positioned(
-                  left: 16,
-                  right: 16,
+                  left: 16 + side.left,
+                  right: 16 + side.right,
                   bottom: 20,
-                  child: Material(
+                  child: Center(
+                    child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Material(
                     color: Colors.transparent,
                     elevation: 6,
                     shadowColor: Colors.black26,
                     borderRadius: BorderRadius.circular(18),
                     child: ArtistCard(artist: _selected!),
+                  ),
+                  ),
                   ),
                 ),
             ],

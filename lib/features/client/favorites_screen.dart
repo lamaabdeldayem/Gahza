@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
+import '../../core/layout.dart';
 import '../../core/format.dart';
 import '../../core/l10n.dart';
 import '../../core/widgets.dart';
@@ -19,7 +20,7 @@ class FavoritesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Favourites', 'المفضلة'))),
-      body: ValueListenableBuilder<Box<dynamic>>(
+      body: ContentWidth(child: ValueListenableBuilder<Box<dynamic>>(
         valueListenable: LocalStore.favorites.listenable(),
         builder: (context, box, _) {
           if (box.isEmpty) {
@@ -68,7 +69,7 @@ class FavoritesScreen extends StatelessWidget {
             },
           );
         },
-      ),
+      )),
     );
   }
 }

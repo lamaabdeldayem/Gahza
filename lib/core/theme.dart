@@ -1,8 +1,8 @@
 // lib/core/theme.dart
 //
 // Gahza design system — the same tokens as the "Gahza – App Design" canvas:
-// aubergine + rosewood on porcelain, Instrument Serif for headlines and
-// Manrope for the interface.
+// aubergine + rosewood on porcelain, Lora for headlines with Parisienne
+// script for accent words, and Manrope for the interface.
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -63,14 +63,24 @@ class ZType {
     double size = 30,
     Color? color,
     bool italic = false,
-  }) => GoogleFonts.getFont(
-    'Instrument Serif',
-    fontSize: size,
-    height: 1.05,
-    fontWeight: FontWeight.w400,
-    fontStyle: italic ? FontStyle.italic : FontStyle.normal,
-    color: color,
-  );
+  }) => italic
+      // The accent word ("beautifully", "artist"…) is a handwritten script.
+      ? GoogleFonts.getFont(
+          'Parisienne',
+          fontSize: size * 1.05,
+          height: 1.1,
+          fontWeight: FontWeight.w400,
+          color: color,
+        )
+      // Lora is wider than the old condensed serif, so sizes are scaled
+      // down a little to keep every title on the same number of lines.
+      : GoogleFonts.getFont(
+          'Lora',
+          fontSize: size * 0.84,
+          height: 1.15,
+          fontWeight: FontWeight.w600,
+          color: color,
+        );
 
   /// For the Arabic wordmark "جاهزة".
   static TextStyle arabic({double size = 20, Color? color}) =>

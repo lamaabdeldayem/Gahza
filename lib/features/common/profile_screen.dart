@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'photo_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -277,7 +278,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _picking = true);
 
     try {
-      final file = await StorageService.pick(source, maxWidth: 800);
+      final file = await pickPhotoFrom(context, source, maxWidth: 800);
 
       if (file == null || !mounted) return;
 

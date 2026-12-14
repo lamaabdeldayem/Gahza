@@ -9,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 
+import '../../core/layout.dart';
 import '../../core/constants.dart';
 import '../../core/format.dart';
 import '../../core/l10n.dart';
@@ -124,7 +125,7 @@ class _ArtistPageState extends State<_ArtistPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SizedBox(
-                      height: 300,
+                      height: Layout.isShort(context) ? 200 : 300,
                       child: cover == null
                           ? _CoverFallback(name: artist.displayName)
                           : netImage(cover, alignment: const Alignment(0, -0.45)),
@@ -528,12 +529,21 @@ class _ServicesList extends StatelessWidget {
         children: [
           for (final s in artist.services)
             row(s.name, _duration(s.minutes), s.priceMax > s.priceMin ? '${egp(s.priceMin)}+' : egp(s.priceMin)),
-          row(
-            context.tr('Home-visit travel fee', 'رسوم الانتقال للبيت'),
-            null,
-            artist.travelFee > 0 ? context.tr('from ${egp(artist.travelFee)}', 'من ${egp(artist.travelFee)}') : context.tr('free', 'مجاناً'),
-            last: true,
-          ),
+          if (artist.areaFees.isEmpty)
+            row(
+              context.tr('Home-visit travel fee', 'رسوم الانتقال للبيت'),
+              null,
+              artist.travelFee > 0 ? context.tr('from ${egp(artist.travelFee)}', 'من ${egp(artist.travelFee)}') : context.tr('free', 'مجاناً'),
+              last: true,
+            )
+          else
+            for (final (i, area) in artist.areas.indexed)
+              row(
+                context.tr('Travel to $area', 'الانتقال لـ$area'),
+                null,
+                artist.travelFeeFor(area) > 0 ? egp(artist.travelFeeFor(area)) : context.tr('free', 'مجاناً'),
+                last: i == artist.areas.length - 1,
+              ),
         ],
       ),
     );
@@ -667,7 +677,8 @@ class _PriceBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
+        child: ContentWidth(
+          child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
           child: Row(
             children: [
@@ -690,6 +701,7 @@ class _PriceBar extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       ),
     );

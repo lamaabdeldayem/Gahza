@@ -6,9 +6,9 @@
 // day separators, "sending…" clock, "Seen" ticks, unread cleared on open.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../common/photo_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
@@ -22,7 +22,6 @@ import '../../providers/session_provider.dart';
 import '../../repositories/booking_repository.dart';
 import '../../repositories/chat_repository.dart';
 import '../../services/push_service.dart';
-import '../../services/storage_service.dart';
 import '../booking/booking_widgets.dart';
 import '../client/artist_widgets.dart';
 import 'chat_logic.dart';
@@ -84,32 +83,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _sendPhoto(Booking b, String uid) async {
-    ImageSource? source = ImageSource.gallery;
-    if (!kIsWeb) {
-      source = await showModalBottomSheet<ImageSource>(
-        context: context,
-        showDragHandle: true,
-        builder: (context) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.photo_camera_outlined),
-                title: Text(context.tr('Take a photo', 'صوري')),
-                onTap: () => Navigator.pop(context, ImageSource.camera),
-              ),
-              ListTile(
-                leading: const Icon(Icons.photo_library_outlined),
-                title: Text(context.tr('Choose from gallery', 'اختاري من الصور')),
-                onTap: () => Navigator.pop(context, ImageSource.gallery),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    if (source == null) return;
-    final file = await StorageService.pick(source, maxWidth: 1400);
+    final file = await pickPhoto(context, maxWidth: 1400);
     if (file == null || !mounted) return;
     setState(() => _uploading++);
     try {

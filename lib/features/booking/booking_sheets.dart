@@ -125,7 +125,8 @@ class _DepositSheetState extends State<_DepositSheet> {
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _name,
-                  textCapitalization: TextCapitalization.words,
+                  textCapitalization: TextCapitalization.characters,
+                  autofillHints: const [AutofillHints.creditCardName],
                   decoration: InputDecoration(labelText: context.tr('Name on card', 'الاسم على الكارت')),
                   validator: (v) => (v == null || v.trim().length < 3)
                       ? context.trRead('Enter the name on the card', 'اكتبي الاسم على الكارت')
@@ -135,12 +136,18 @@ class _DepositSheetState extends State<_DepositSheet> {
                 TextFormField(
                   controller: _number,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(16)],
+                  autofillHints: const [AutofillHints.creditCardNumber],
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  inputFormatters: [CardNumberFormatter()],
+                  onChanged: (_) => setState(() {}), // card brand
                   decoration: InputDecoration(
                     labelText: context.tr('Card number', 'رقم الكارت'),
+                    hintText: '1234 5678 9012 3456',
                     prefixIcon: const Icon(Icons.credit_card),
+                    suffixText: cardBrand(_number.text),
                   ),
-                  validator: (v) => isValidCardNumber(v ?? '')
+                  validator: (v) => isValidCardNumber((v ?? '').replaceAll(' ', ''))
                       ? null
                       : context.trRead('Card number is not valid', 'رقم الكارت مش صحيح'),
                 ),
@@ -151,9 +158,14 @@ class _DepositSheetState extends State<_DepositSheet> {
                     Expanded(
                       child: TextFormField(
                         controller: _expiry,
-                        keyboardType: TextInputType.datetime,
-                        inputFormatters: [LengthLimitingTextInputFormatter(5)],
-                        decoration: InputDecoration(labelText: context.tr('MM/YY', 'شهر/سنة')),
+                        keyboardType: TextInputType.number,
+                        autofillHints: const [AutofillHints.creditCardExpirationDate],
+                        inputFormatters: [ExpiryFormatter()],
+                        decoration: InputDecoration(
+                          labelText: context.tr('Expiry', 'تاريخ الانتهاء'),
+                          hintText: 'MM/YY',
+                          prefixIcon: const Icon(Icons.event_outlined),
+                        ),
                         validator: (v) => isValidExpiry(v ?? '', DateTime.now())
                             ? null
                             : context.trRead('Use a future date, MM/YY', 'تاريخ جاي بصيغة MM/YY'),
@@ -164,9 +176,19 @@ class _DepositSheetState extends State<_DepositSheet> {
                       child: TextFormField(
                         controller: _cvc,
                         keyboardType: TextInputType.number,
+                        // Hidden like a password, never suggested or saved.
                         obscureText: true,
+                        obscuringCharacter: '•',
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        autofillHints: const [AutofillHints.creditCardSecurityCode],
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                        decoration: const InputDecoration(labelText: 'CVC'),
+                        decoration: InputDecoration(
+                          labelText: 'CVV',
+                          hintText: '•••',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          helperText: context.tr('3 digits on the back', '٣ أرقام ورا الكارت'),
+                        ),
                         validator: (v) => (v == null || v.length < 3)
                             ? context.trRead('3 or 4 digits', '٣ أو ٤ أرقام')
                             : null,
@@ -192,6 +214,58 @@ class _DepositSheetState extends State<_DepositSheet> {
       ),
     );
   }
+}
+
+/// Card number as it is printed: groups of 4 ("4242 4242 4242 4242").
+class CardNumberFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    final capped = digits.length > 16 ? digits.substring(0, 16) : digits;
+    final out = StringBuffer();
+    for (var i = 0; i < capped.length; i++) {
+      if (i > 0 && i % 4 == 0) out.write(' ');
+      out.write(capped[i]);
+    }
+    final text = out.toString();
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+}
+
+/// Expiry as MM/YY: the slash is added for you, and "4" becomes "04/".
+class ExpiryFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    final deleting = newValue.text.length < oldValue.text.length;
+    if (digits.length == 1 && int.parse(digits) > 1) digits = '0$digits';
+    if (digits.length > 4) digits = digits.substring(0, 4);
+    var text = digits;
+    if (digits.length > 2) {
+      text = '${digits.substring(0, 2)}/${digits.substring(2)}';
+    } else if (digits.length == 2 && !deleting) {
+      text = '$digits/';
+    }
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+}
+
+/// "Visa" / "Mastercard" / "Meeza" from the first digits, or null.
+String? cardBrand(String number) {
+  final d = number.replaceAll(' ', '');
+  if (d.startsWith('4')) return 'Visa';
+  if (d.startsWith('507803') || d.startsWith('507808') || d.startsWith('507809') || d.startsWith('507810')) {
+    return 'Meeza';
+  }
+  if (d.length >= 2) {
+    final two = int.parse(d.substring(0, 2));
+    if (two >= 51 && two <= 55) return 'Mastercard';
+    if (d.length >= 4) {
+      final four = int.parse(d.substring(0, 4));
+      if (four >= 2221 && four <= 2720) return 'Mastercard';
+    }
+  }
+  return null;
 }
 
 /// Luhn check, 13–16 digits.

@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/layout.dart';
 import '../../core/constants.dart';
 import '../../core/l10n.dart';
 import '../../core/live_data.dart';
@@ -121,7 +122,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
             error: live.error ?? 'Unknown error',
             onRetry: () => setState(() => _attempt++),
           ),
-        LiveStatus.ready => _grid(context, live.data ?? const [], profile),
+        LiveStatus.ready => ContentWidth(maxWidth: 960, child: _grid(context, live.data ?? const [], profile)),
       },
     );
   }

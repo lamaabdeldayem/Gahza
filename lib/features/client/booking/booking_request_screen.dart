@@ -8,8 +8,8 @@
 // validated before sending (requirement A); sending creates bookings/{id}
 // with status "requested" and the artist gets a push (requirement J + H).
 import 'package:flutter/material.dart';
+import '../../common/photo_picker.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -198,16 +198,22 @@ class _BookingFormState extends State<_BookingForm> {
   }
 
   Future<void> _editPlace() async {
-    final result = await showModalBottomSheet<(String, String)>(
+    final result = await showModalBottomSheet<(String, String?, String)>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => _PlaceSheet(place: _draft.place, address: _draft.address),
+      builder: (_) => _PlaceSheet(
+        place: _draft.place,
+        area: _draft.area,
+        address: _draft.address,
+        artist: _artist,
+      ),
     );
     if (result == null || !mounted) return;
     _update(() {
       _draft.place = result.$1;
-      _draft.address = result.$2;
+      _draft.area = result.$2;
+      _draft.address = result.$3;
     });
   }
 
@@ -239,29 +245,7 @@ class _BookingFormState extends State<_BookingForm> {
   }
 
   Future<void> _addReference() async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(context.tr('Take a photo', 'صوّري')),
-              onTap: () => Navigator.pop(context, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(context.tr('Choose from gallery', 'اختاري من المعرض')),
-              onTap: () => Navigator.pop(context, ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (source == null) return;
-    final file = await StorageService.pick(source, maxWidth: 1400);
+    final file = await pickPhoto(context, maxWidth: 1400);
     if (file == null || !mounted) return;
     setState(() => _uploading = true);
     try {
@@ -280,6 +264,7 @@ class _BookingFormState extends State<_BookingForm> {
         DraftIssue.dayUnavailable => context.trRead(
             '${_artist.displayName} is not available that day.', '${_artist.displayName} مش فاضية اليوم ده.'),
         DraftIssue.time => context.trRead('Pick a start time.', 'اختاري ساعة البداية.'),
+        DraftIssue.area => context.trRead('Pick your area.', 'اختاري منطقتك.'),
         DraftIssue.address => context.trRead('Add the address.', 'اكتبي العنوان.'),
         DraftIssue.people => context.trRead('Add at least one person.', 'ضيفي شخص واحد على الأقل.'),
         DraftIssue.services => context.trRead(
@@ -309,11 +294,12 @@ class _BookingFormState extends State<_BookingForm> {
         occasionType: _draft.occasionType!,
         startsAt: _draft.startsAt!,
         place: _draft.place,
-        address: _draft.address,
+        // The area leads the address, so the artist sees it first.
+        address: _draft.area == null ? _draft.address : '${_draft.area} · ${_draft.address}',
         people: _draft.people,
         estimateMin: estimate.min,
         estimateMax: estimate.max,
-        travelFee: _artist.travelFee,
+        travelFee: _artist.travelFeeFor(_draft.area),
         notes: _draft.notes,
         referencePhotoUrl: _draft.referencePhotoUrl,
       );
@@ -437,15 +423,15 @@ class _BookingFormState extends State<_BookingForm> {
                               : context.tr('At home', 'في البيت'),
                           detail: _draft.address.trim().isEmpty
                               ? context.tr('Add the address', 'اكتبي العنوان')
-                              : _draft.address.trim(),
-                          error: issues.contains(DraftIssue.address),
+                              : [_draft.area, _draft.address.trim()].whereType<String>().join(' · '),
+                          error: issues.contains(DraftIssue.address) || issues.contains(DraftIssue.area),
                           onTap: _editPlace,
                         ),
                       ),
                     ],
                   ),
                 ),
-                for (final i in [DraftIssue.date, DraftIssue.dayUnavailable, DraftIssue.time, DraftIssue.address])
+                for (final i in [DraftIssue.date, DraftIssue.dayUnavailable, DraftIssue.time, DraftIssue.area, DraftIssue.address])
                   if (issues.contains(i)) _ErrorText(_issueText(i)),
 
                 // ------------------------------------------------ people
@@ -888,7 +874,11 @@ class _EstimateCard extends StatelessWidget {
           const SizedBox(height: 6),
           row(
             context.tr('Travel fee', 'رسوم الانتقال'),
-            artist.travelFee > 0 ? egp(artist.travelFee) : context.tr('Free', 'مجاناً'),
+            artist.areas.isNotEmpty && !artist.areas.contains(draft.area)
+                ? context.tr('Pick your area', 'اختاري منطقتك')
+                : artist.travelFeeFor(draft.area) > 0
+                    ? egp(artist.travelFeeFor(draft.area))
+                    : context.tr('Free', 'مجاناً'),
           ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
@@ -954,9 +944,11 @@ class _SendBar extends StatelessWidget {
 // Sheets
 // =========================================================================
 class _PlaceSheet extends StatefulWidget {
-  const _PlaceSheet({required this.place, required this.address});
+  const _PlaceSheet({required this.place, required this.area, required this.address, required this.artist});
   final String place;
+  final String? area;
   final String address;
+  final ArtistProfile artist;
 
   @override
   State<_PlaceSheet> createState() => _PlaceSheetState();
@@ -964,6 +956,7 @@ class _PlaceSheet extends StatefulWidget {
 
 class _PlaceSheetState extends State<_PlaceSheet> {
   late String _place = widget.place;
+  late String? _area = widget.artist.areas.contains(widget.area) ? widget.area : null;
   late final _address = TextEditingController(text: widget.address);
   String? _error;
   bool _locating = false;
@@ -1001,12 +994,16 @@ class _PlaceSheetState extends State<_PlaceSheet> {
 
   void _save() {
     final text = _address.text.trim();
+    if (widget.artist.areas.isNotEmpty && _area == null) {
+      setState(() => _error = context.trRead('Pick your area.', 'اختاري منطقتك.'));
+      return;
+    }
     if (text.length < 5) {
       setState(() => _error = context.trRead('Write the full address (building, street, area).',
           'اكتبي العنوان كامل (العمارة، الشارع، المنطقة).'));
       return;
     }
-    Navigator.pop<(String, String)>(context, (_place, text));
+    Navigator.pop<(String, String?, String)>(context, (_place, _area, text));
   }
 
   @override
@@ -1036,10 +1033,40 @@ class _PlaceSheetState extends State<_PlaceSheet> {
                 ),
               ],
             ),
+            if (widget.artist.areas.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: _area,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: context.tr('Area', 'المنطقة'),
+                  prefixIcon: const Icon(Icons.map_outlined),
+                ),
+                items: [
+                  for (final a in widget.artist.areas)
+                    DropdownMenuItem(
+                      value: a,
+                      child: Text(
+                        '$a · ${widget.artist.travelFeeFor(a) > 0 ? egp(widget.artist.travelFeeFor(a)) : context.tr('free travel', 'انتقال مجاني')}',
+                      ),
+                    ),
+                ],
+                onChanged: (a) => setState(() {
+                  _area = a;
+                  _error = null;
+                }),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                context.tr('${widget.artist.displayName} travels to these areas only.',
+                    '${widget.artist.displayName} بتروح المناطق دي بس.'),
+                style: ZType.ui(size: 12, color: ZColors.muted),
+              ),
+            ],
             const SizedBox(height: 14),
             TextField(
               controller: _address,
-              autofocus: true,
+              autofocus: widget.artist.areas.isEmpty,
               minLines: 2,
               maxLines: 3,
               textCapitalization: TextCapitalization.sentences,

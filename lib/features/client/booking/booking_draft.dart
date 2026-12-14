@@ -7,7 +7,7 @@ import '../../../models/artist.dart';
 import '../../../models/booking.dart';
 
 /// What is still missing before the request can be sent.
-enum DraftIssue { occasion, date, time, dayUnavailable, address, people, services }
+enum DraftIssue { occasion, date, time, dayUnavailable, area, address, people, services }
 
 class BookingDraft {
   BookingDraft({
@@ -15,6 +15,7 @@ class BookingDraft {
     this.date,
     this.startTime,
     this.place = 'home',
+    this.area,
     this.address = '',
     List<OccasionPerson>? people,
     this.notes = '',
@@ -32,6 +33,9 @@ class BookingDraft {
 
   /// 'home' or 'venue'.
   String place;
+
+  /// One of the artist's areas; sets the travel fee.
+  String? area;
   String address;
   List<OccasionPerson> people;
   String notes;
@@ -83,6 +87,7 @@ class BookingDraft {
       if (date == null) DraftIssue.date,
       if (date != null && !artist.isAvailableOn(date!)) DraftIssue.dayUnavailable,
       if (startTime == null) DraftIssue.time,
+      if (artist.areas.isNotEmpty && !artist.areas.contains(area)) DraftIssue.area,
       if (address.trim().length < 5) DraftIssue.address,
       if (people.isEmpty) DraftIssue.people,
       if (people.any((p) => p.serviceIds.isEmpty || p.time.isEmpty)) DraftIssue.services,
@@ -94,6 +99,7 @@ class BookingDraft {
         'date': date?.toIso8601String(),
         'startTime': startTime,
         'place': place,
+        'area': area,
         'address': address,
         'people': people.map((p) => p.toMap()).toList(),
         'notes': notes,
@@ -108,6 +114,7 @@ class BookingDraft {
       date: parse(m['date']),
       startTime: m['startTime'] as String?,
       place: (m['place'] as String?) ?? 'home',
+      area: m['area'] as String?,
       address: (m['address'] as String?) ?? '',
       people: ((m['people'] as List?) ?? const [])
           .map((e) => OccasionPerson.fromMap(Map<String, dynamic>.from(e as Map)))

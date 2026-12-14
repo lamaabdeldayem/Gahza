@@ -1,4 +1,5 @@
 // test/booking_flow_test.dart
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zaffa/features/booking/booking_sheets.dart';
 import 'package:zaffa/models/booking.dart';
@@ -88,6 +89,23 @@ void main() {
       expect(isValidExpiry('11/26', now), isFalse);
       expect(isValidExpiry('13/27', now), isFalse);
       expect(isValidExpiry('1227', now), isFalse);
+    });
+
+    test('card fields format like a real card', () {
+      TextEditingValue type(TextInputFormatter f, String old, String now) =>
+          f.formatEditUpdate(TextEditingValue(text: old), TextEditingValue(text: now));
+      expect(type(CardNumberFormatter(), '', '4242424242424242').text, '4242 4242 4242 4242');
+      expect(type(CardNumberFormatter(), '4242 424', '4242 4242').text, '4242 4242');
+      expect(type(CardNumberFormatter(), '', '42424242424242429999').text, '4242 4242 4242 4242');
+      expect(type(ExpiryFormatter(), '', '4').text, '04/');
+      expect(type(ExpiryFormatter(), '1', '12').text, '12/');
+      expect(type(ExpiryFormatter(), '12/', '12/2').text, '12/2');
+      expect(type(ExpiryFormatter(), '12/', '12').text, '12');
+      expect(type(ExpiryFormatter(), '', '1227').text, '12/27');
+      expect(cardBrand('4242 4242'), 'Visa');
+      expect(cardBrand('5555 5555'), 'Mastercard');
+      expect(cardBrand('5078 0312'), 'Meeza');
+      expect(cardBrand(''), isNull);
     });
   });
 }

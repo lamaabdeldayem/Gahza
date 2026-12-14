@@ -58,6 +58,7 @@ class ArtistProfile {
     this.services = const [],
     this.styleTags = const [],
     this.travelFee = 0,
+    this.areaFees = const {},
     this.travelRadiusKm = 0,
     this.lat,
     this.lng,
@@ -80,7 +81,15 @@ class ArtistProfile {
 
   /// Union of the AI tags of the portfolio photos (look matcher index).
   final List<String> styleTags;
+  /// Lowest travel fee ("home visits from …").
   final double travelFee;
+
+  /// Travel fee for each area she goes to, e.g. Zamalek 500, Sokhna 1000.
+  final Map<String, double> areaFees;
+
+  /// Travel fee to [area]; her lowest fee when the area has no price set.
+  double travelFeeFor(String? area) => areaFees[area] ?? travelFee;
+
   final double travelRadiusKm;
   final double? lat;
   final double? lng;
@@ -127,6 +136,10 @@ class ArtistProfile {
           .toList(),
       styleTags: List<String>.from(d['styleTags'] ?? const []),
       travelFee: (d['travelFee'] as num? ?? 0).toDouble(),
+      areaFees: {
+        for (final e in ((d['areaFees'] as Map?) ?? const {}).entries)
+          if (e.value is num) e.key as String: (e.value as num).toDouble(),
+      },
       travelRadiusKm: (d['travelRadiusKm'] as num? ?? 0).toDouble(),
       lat: geo is GeoPoint ? geo.latitude : null,
       lng: geo is GeoPoint ? geo.longitude : null,
@@ -150,6 +163,7 @@ class ArtistProfile {
     'services': services.map((s) => s.toMap()).toList(),
     'styleTags': styleTags,
     'travelFee': travelFee,
+    'areaFees': areaFees,
     'travelRadiusKm': travelRadiusKm,
     'location': lat == null || lng == null ? null : publicPin(lat!, lng!),
     'baseLocation': lat == null || lng == null ? null : publicPin(lat!, lng!),

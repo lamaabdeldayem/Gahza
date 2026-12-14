@@ -84,7 +84,9 @@ class FirebaseEnvironment {
     final token = _appCheckDebugToken.isEmpty ? null : _appCheckDebugToken;
     try {
       if (kIsWeb) {
-        if (!kDebugMode) return;
+        // Nothing enforces App Check yet; without a registered debug token
+        // the web SDK only fills the console with failed token fetches.
+        if (!kDebugMode || token == null) return;
         await FirebaseAppCheck.instance.activate(
           providerWeb: WebDebugProvider(debugToken: token),
         );

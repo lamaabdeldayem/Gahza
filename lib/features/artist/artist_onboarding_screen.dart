@@ -33,8 +33,11 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
 
   final _businessName = TextEditingController();
   final _bio = TextEditingController();
-  final _radius = TextEditingController(text: '20');
-  final _travelFee = TextEditingController(text: '0');
+  /// Travel fee per chosen area ("Zamalek → 500").
+  final Map<String, TextEditingController> _fees = {};
+
+  TextEditingController _feeFor(String area) =>
+      _fees.putIfAbsent(area, () => TextEditingController());
 
   final Set<String> _selectedAreas = {};
   final Map<String, ArtistService> _services = {};
@@ -56,8 +59,9 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
   void dispose() {
     _businessName.dispose();
     _bio.dispose();
-    _radius.dispose();
-    _travelFee.dispose();
+    for (final c in _fees.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -94,10 +98,10 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
         _businessName.text = profile.displayName;
         _bio.text = profile.bio;
 
-        _radius.text = profile.travelRadiusKm > 0
-            ? profile.travelRadiusKm.round().toString()
-            : '20';
-        _travelFee.text = profile.travelFee.round().toString();
+        for (final area in profile.areas) {
+          final fee = profile.areaFees[area] ?? profile.travelFee;
+          _feeFor(area).text = fee.round().toString();
+        }
 
         _selectedAreas
           ..clear()
@@ -176,6 +180,44 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
     });
   }
 
+  /// "Other": a service that isn't in the list, named by the artist. Its id
+  /// is its name, so bookings that only keep the id still read well.
+  Future<void> _editCustomService(ServiceCategory category, [ArtistService? existing]) async {
+    if (_saving) return;
+
+    final result = await showModalBottomSheet<ArtistService>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: ZColors.porcelain,
+      builder: (_) => _ServiceEditorDialog(
+        template: ServiceTemplate(existing?.id ?? '', category, '', '', existing?.minutes ?? 60),
+        existing: existing,
+        custom: true,
+      ),
+    );
+
+    if (result == null || !mounted) return;
+
+    setState(() {
+      if (existing != null) _services.remove(existing.id);
+      var id = result.name;
+      for (var n = 2; _services.containsKey(id) || ServiceTemplate.byId(id) != null; n++) {
+        id = '${result.name} ($n)';
+      }
+      _services[id] = ArtistService(
+        id: id,
+        name: result.name,
+        category: category,
+        priceMin: result.priceMin,
+        priceMax: result.priceMax,
+        minutes: result.minutes,
+      );
+    });
+  }
+
+  bool _isCustom(ArtistService s) => ServiceTemplate.byId(s.id) == null;
+
   // ==========================================
   // SAVE ARTIST PROFILE
   // ==========================================
@@ -207,6 +249,10 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
       return;
     }
 
+    final fees = <String, double>{
+      for (final area in _selectedAreas) area: double.tryParse(_feeFor(area).text.trim()) ?? 0,
+    };
+
     setState(() => _saving = true);
 
     try {
@@ -214,8 +260,8 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
         'displayName': _businessName.text.trim(),
         'bio': _bio.text.trim(),
         'areas': _selectedAreas.toList(),
-        'travelRadiusKm': double.parse(_radius.text.trim()),
-        'travelFee': double.tryParse(_travelFee.text.trim()) ?? 0,
+        'areaFees': fees,
+        'travelFee': fees.isEmpty ? 0.0 : fees.values.reduce((a, b) => a < b ? a : b),
         'services': _services.values.map((service) => service.toMap()).toList(),
         'location': ArtistProfile.publicPin(_location!.latitude, _location!.longitude),
         'baseLocation': ArtistProfile.publicPin(_location!.latitude, _location!.longitude),
@@ -470,49 +516,45 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
                   ),
               ],
             ),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _radius,
-                    enabled: !_saving,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: context.tr('Travel radius', 'مسافة التنقل'),
-                      suffixText: context.tr('km', 'كم'),
-                      prefixIcon: const Icon(Icons.route_outlined),
-                    ),
-                    validator: (value) {
-                      final radius = double.tryParse(value?.trim() ?? '');
-                      return radius == null || !radius.isFinite || radius <= 0
-                          ? context.trRead('Enter a valid distance.', 'اكتبي مسافة صحيحة.')
-                          : null;
-                    },
+            if (_selectedAreas.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              Text(context.tr('Travel fee to each area', 'مصاريف الانتقال لكل منطقة'),
+                  style: ZType.ui(size: 14, weight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(
+                context.tr('Clients see the fee for their area. Put 0 if it is free.',
+                    'العميلة بتشوف مصاريف منطقتها. اكتبي 0 لو مجاناً.'),
+                style: ZType.ui(size: 12.5, color: ZColors.muted),
+              ),
+              for (final area in Areas.all.where(_selectedAreas.contains))
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(area, style: ZType.ui(size: 14, weight: FontWeight.w600))),
+                      SizedBox(
+                        width: 140,
+                        child: TextFormField(
+                          controller: _feeFor(area),
+                          enabled: !_saving,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            hintText: '0',
+                            suffixText: 'EGP',
+                            isDense: true,
+                          ),
+                          validator: (value) {
+                            final fee = double.tryParse(value?.trim() ?? '');
+                            return fee == null || fee < 0
+                                ? context.trRead('Enter 0 or more', 'اكتبي 0 أو أكتر')
+                                : null;
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextFormField(
-                    controller: _travelFee,
-                    enabled: !_saving,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: context.tr('Travel fee', 'مصاريف الانتقال'),
-                      suffixText: 'EGP',
-                      prefixIcon: const Icon(Icons.directions_car_outlined),
-                    ),
-                    validator: (value) {
-                      final fee = double.tryParse(value?.trim() ?? '');
-                      return fee == null || fee < 0
-                          ? context.trRead('Enter 0 or more.', 'اكتبي 0 أو أكتر.')
-                          : null;
-                    },
-                  ),
-                ),
-              ],
-            ),
+            ],
           ],
         ),
       );
@@ -545,15 +587,42 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
             const SizedBox(height: 4),
             for (final template in ServiceTemplate.all.where((s) => s.category == category))
               _serviceRow(context, template, arabic),
+            for (final custom in _services.values.where((s) => s.category == category && _isCustom(s)))
+              _serviceRow(
+                context,
+                ServiceTemplate(custom.id, category, custom.name, custom.name, custom.minutes),
+                arabic,
+                onEdit: () => _editCustomService(category, custom),
+              ),
+            _otherRow(context, category),
           ],
         ],
       ),
     );
   }
 
-  Widget _serviceRow(BuildContext context, ServiceTemplate template, bool arabic) {
+  /// "+ Other makeup/hair service" at the end of each group.
+  Widget _otherRow(BuildContext context, ServiceCategory category) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: OutlinedButton.icon(
+          onPressed: _saving ? null : () => _editCustomService(category),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            foregroundColor: ZColors.rosewood,
+            side: BorderSide(color: ZColors.lineStrong, style: BorderStyle.solid),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: Text(category == ServiceCategory.makeup
+              ? context.tr('Other makeup service', 'خدمة ميكب تانية')
+              : context.tr('Other hair service', 'خدمة شعر تانية')),
+        ),
+      );
+
+  Widget _serviceRow(BuildContext context, ServiceTemplate template, bool arabic, {VoidCallback? onEdit}) {
     final s = _services[template.id];
     final added = s != null;
+    final edit = onEdit ?? () => _editService(template);
     return Container(
       margin: const EdgeInsets.only(top: 8),
       decoration: BoxDecoration(
@@ -563,7 +632,7 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: _saving ? null : () => _editService(template),
+        onTap: _saving ? null : edit,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
           child: Row(
@@ -586,7 +655,7 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
               if (added) ...[
                 IconButton(
                   tooltip: context.tr('Edit', 'تعديل'),
-                  onPressed: _saving ? null : () => _editService(template),
+                  onPressed: _saving ? null : edit,
                   icon: Icon(Icons.edit_outlined, size: 19, color: ZColors.rosewoodDark),
                 ),
                 IconButton(
@@ -663,10 +732,13 @@ class _ArtistOnboardingScreenState extends State<ArtistOnboardingScreen> {
 // ==========================================
 
 class _ServiceEditorDialog extends StatefulWidget {
-  const _ServiceEditorDialog({required this.template, this.existing});
+  const _ServiceEditorDialog({required this.template, this.existing, this.custom = false});
 
   final ServiceTemplate template;
   final ArtistService? existing;
+
+  /// An "Other" service: the artist types its name.
+  final bool custom;
 
   @override
   State<_ServiceEditorDialog> createState() => _ServiceEditorDialogState();
@@ -742,7 +814,9 @@ class _ServiceEditorDialogState extends State<_ServiceEditorDialog> {
               GahzaTitle(
                 parts: [
                   widget.existing == null ? context.tr('Add ', 'ضيفي ') : context.tr('Edit ', 'عدّلي '),
-                  widget.template.label(arabic),
+                  widget.custom
+                      ? (widget.existing?.name ?? context.tr('a service', 'خدمة'))
+                      : widget.template.label(arabic),
                 ],
                 size: 28,
               ),
@@ -755,7 +829,15 @@ class _ServiceEditorDialogState extends State<_ServiceEditorDialog> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _name,
-                decoration: InputDecoration(labelText: context.tr('Service name', 'اسم الخدمة')),
+                autofocus: widget.custom && widget.existing == null,
+                decoration: InputDecoration(
+                  labelText: context.tr('Service name', 'اسم الخدمة'),
+                  hintText: widget.custom
+                      ? (widget.template.category == ServiceCategory.makeup
+                          ? context.tr('e.g. Henna, Airbrush makeup', 'مثلاً: حنة، ميكب إيربراش')
+                          : context.tr('e.g. Braids, Extensions', 'مثلاً: ضفاير، إكستنشن'))
+                      : null,
+                ),
                 validator: (value) => Validators.isValidName(value)
                     ? null
                     : context.trRead('Enter a service name.', 'اكتبي اسم الخدمة.'),

@@ -89,4 +89,34 @@ void main() {
     expect(BookingDraft.parseTime(null), isNull);
     expect(BookingDraft.formatTime(7, 3), '07:03');
   });
+
+  group('travel fee per area', () {
+    const traveller = ArtistProfile(
+      uid: 'mai',
+      displayName: 'Mai',
+      areas: ['Zamalek', 'North Coast'],
+      areaFees: {'Zamalek': 500, 'North Coast': 2000},
+      travelFee: 500,
+    );
+
+    test('the fee follows the area', () {
+      expect(traveller.travelFeeFor('Zamalek'), 500);
+      expect(traveller.travelFeeFor('North Coast'), 2000);
+      expect(traveller.travelFeeFor(null), 500);
+    });
+
+    test('an artist with areas needs one of them picked', () {
+      final d = complete();
+      expect(d.issues(traveller), contains(DraftIssue.area));
+      d.area = 'Maadi';
+      expect(d.issues(traveller), contains(DraftIssue.area));
+      d.area = 'North Coast';
+      expect(d.issues(traveller), isNot(contains(DraftIssue.area)));
+    });
+
+    test('the area survives saving the draft', () {
+      final d = complete()..area = 'Zamalek';
+      expect(BookingDraft.fromMap(d.toMap()).area, 'Zamalek');
+    });
+  });
 }

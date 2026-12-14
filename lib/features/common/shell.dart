@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/l10n.dart';
+import '../../core/layout.dart';
 import '../../core/theme.dart';
 
 class NavItem {
@@ -53,7 +54,7 @@ class RoleShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 720;
+    final wide = Layout.isWide(context);
 
     void go(int index) {
       shell.goBranch(
@@ -70,30 +71,49 @@ class RoleShell extends StatelessWidget {
 
     // Tablets and wide screens.
     if (wide) {
+      final t = Theme.of(context);
+      final railColor = t.navigationRailTheme.backgroundColor ?? t.colorScheme.surface;
       return Scaffold(
-        body: SafeArea(
-          child: Row(
-            children: [
-              NavigationRail(
-                selectedIndex: shell.currentIndex,
-                onDestinationSelected: go,
-                labelType: NavigationRailLabelType.all,
-
-                destinations: [
-                  for (final item in items)
-                    NavigationRailDestination(
-                      icon: item.iconWidget(false),
-                      selectedIcon: item.iconWidget(true),
-                      label: Text(item.localizedLabel(context)),
+        body: Row(
+          children: [
+            // The rail's colour runs to the screen edge, under the notch /
+            // Dynamic Island; its buttons stay inside the safe area.
+            ColoredBox(
+              color: railColor,
+              child: SafeArea(
+                right: false,
+                // Landscape phones are short: the rail scrolls rather than
+                // overflowing when its tabs don't fit.
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight),
+                      child: IntrinsicHeight(
+                        child: NavigationRail(
+                          backgroundColor: railColor,
+                          selectedIndex: shell.currentIndex,
+                          onDestinationSelected: go,
+                          labelType: NavigationRailLabelType.all,
+                          destinations: [
+                            for (final item in items)
+                              NavigationRailDestination(
+                                icon: item.iconWidget(false),
+                                selectedIcon: item.iconWidget(true),
+                                label: Text(item.localizedLabel(context)),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
-                ],
+                  ),
+                ),
               ),
-
-              const VerticalDivider(width: 1),
-
-              Expanded(child: shell),
-            ],
-          ),
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(
+              child: MediaQuery.removePadding(context: context, removeLeft: true, child: shell),
+            ),
+          ],
         ),
       );
     }

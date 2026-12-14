@@ -6,6 +6,7 @@
 // section labels, icon tiles and a sticky bottom action bar.
 import 'package:flutter/material.dart';
 
+import 'layout.dart';
 import 'theme.dart';
 
 /// Soft lilac-grey used for secondary text on the aubergine header.
@@ -18,15 +19,20 @@ class GahzaHeaderShell extends StatelessWidget {
   final double bottom;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 12, 20, bottom),
-        decoration: const BoxDecoration(
-          color: ZColors.aubergine,
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-        ),
-        child: child,
-      );
+  Widget build(BuildContext context) {
+    // Landscape phones have little height: tighter header. The content lines
+    // up with the page's centred column (see ContentWidth).
+    final short = Layout.isShort(context);
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(0, MediaQuery.paddingOf(context).top + (short ? 8 : 12), 0, short ? 14 : bottom),
+      decoration: const BoxDecoration(
+        color: ZColors.aubergine,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: ContentWidth(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: child)),
+    );
+  }
 }
 
 /// Header with optional back button and actions, a 3-part serif title
@@ -67,9 +73,9 @@ class GahzaHeader extends StatelessWidget {
                 for (final a in actions) ...[const SizedBox(width: 8), a],
               ],
             ),
-            const SizedBox(height: 14),
+            SizedBox(height: Layout.isShort(context) ? 8 : 14),
           ],
-          GahzaTitle(parts: title, size: 32, color: Colors.white),
+          GahzaTitle(parts: title, size: Layout.isShort(context) ? 26 : 32, color: Colors.white),
           if (subtitle != null) ...[
             const SizedBox(height: 6),
             Text(subtitle!, style: ZType.ui(size: 13.5, color: kHeaderSoft).copyWith(height: 1.4)),
@@ -256,7 +262,9 @@ class GahzaBottomBar extends StatelessWidget {
         ),
         child: SafeArea(
           top: false,
-          child: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), child: child),
+          child: ContentWidth(
+            child: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 12), child: child),
+          ),
         ),
       );
 }

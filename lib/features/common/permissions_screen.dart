@@ -10,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/layout.dart';
 import '../../core/app_routes.dart';
 import '../../core/gahza_ui.dart';
 import '../../core/l10n.dart';
@@ -180,7 +181,8 @@ class _PermissionsScreenState extends State<PermissionsScreen> with WidgetsBindi
             ),
           ),
           Expanded(
-            child: ListView(
+            child: ContentWidth(
+              child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
               children: [
                 _PermissionCard(
@@ -225,6 +227,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> with WidgetsBindi
                   onChanged: _asking ? null : _toggleCamera,
                 ),
               ],
+            ),
             ),
           ),
           GahzaBottomBar(

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/layout.dart';
 import '../../core/l10n.dart';
 import '../../core/live_data.dart';
 import '../../core/theme.dart';
@@ -95,7 +96,7 @@ class _AdminArtistsScreenState extends State<AdminArtistsScreen> {
           ),
         ),
       ),
-      body: _Live<List<ArtistProfile>>(
+      body: ContentWidth(child: _Live<List<ArtistProfile>>(
           stream: ArtistRepository.watchAllArtists,
           builder: (context, all) {
         final list = (_pendingOnly ? all.where((a) => !a.verified).toList() : [...all])
@@ -169,7 +170,7 @@ class _AdminArtistsScreenState extends State<AdminArtistsScreen> {
             );
           },
         );
-      }),
+      })),
     );
   }
 }
@@ -190,7 +191,7 @@ class AdminReviewsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('Reported reviews', 'تقييمات متبلّغ عنها'))),
-      body: _Live<List<Review>>(
+      body: ContentWidth(child: _Live<List<Review>>(
           stream: ReviewRepository.watchReported,
           builder: (context, list) {
         if (list.isEmpty) {
@@ -256,7 +257,7 @@ class AdminReviewsScreen extends StatelessWidget {
             );
           },
         );
-      }),
+      })),
     );
   }
 }

@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n.dart';
+import '../../core/layout.dart';
 import '../../core/validators.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
@@ -38,8 +39,8 @@ class GahzaWordmark extends StatelessWidget {
       textBaseline: TextBaseline.alphabetic,
       children: [
         Text('Gahza', style: ZType.display(size: size, color: color)),
-        SizedBox(width: size * 0.3),
-        Text('جاهزة', style: ZType.arabic(size: size * 0.66, color: arabicColor)),
+        SizedBox(width: size * 0.25),
+        Text('جاهزة', style: ZType.arabic(size: size * 0.95, color: arabicColor)),
       ],
     );
   }
@@ -138,18 +139,168 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     super.dispose();
   }
 
-  void _skip() => _pages.animateToPage(
-        _slides.length - 1,
-        duration: const Duration(milliseconds: 450),
-        curve: Curves.easeOutCubic,
+  /// Dots, headline, text and the three actions.
+  Widget _story(BuildContext context, {required double headlineSize, bool compact = false}) {
+    final slide = _slides[_index];
+    final arabic = context.isAr;
+    final headline = arabic ? slide.ar : slide.en;
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Dots(count: _slides.length, index: _index),
+          SizedBox(height: compact ? 14 : 22),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: Column(
+              key: ValueKey(_index),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    style: ZType.display(size: headlineSize, color: Colors.white)
+                        .copyWith(height: 1.04, letterSpacing: -0.5),
+                    children: [
+                      TextSpan(text: headline[0]),
+                      TextSpan(
+                        text: headline[1],
+                        style: ZType.display(
+                          size: headlineSize,
+                          color: ZColors.pinkLight,
+                          italic: true,
+                        ).copyWith(height: 1.04, letterSpacing: -0.5),
+                      ),
+                      TextSpan(text: headline[2]),
+                    ],
+                  ),
+                ),
+                SizedBox(height: compact ? 10 : 16),
+                Text(
+                  arabic ? slide.bodyAr : slide.bodyEn,
+                  style: ZType.ui(size: compact ? 14 : 15, color: const Color(0xFFE9DEE6))
+                      .copyWith(height: 1.55),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: compact ? 16 : 26),
+          FilledButton(
+            onPressed: () => context.push('/sign-up?role=client'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: ZColors.inkOnLight,
+            ),
+            child: Text(context.tr('Find my artist', 'لاقيلي أرتست')),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: () => context.push('/sign-up?role=artist'),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: Color(0x73FFFFFF)),
+            ),
+            child: Text(context.tr("I'm an artist", 'أنا أرتست')),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                context.tr('Already have an account?', 'عندك حساب؟'),
+                style: ZType.ui(size: 13, color: const Color(0xFFCDBFCB)),
+              ),
+              TextButton(
+                onPressed: () => context.push('/sign-in'),
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                child: Text(context.tr('Sign in', 'ادخلي')),
+              ),
+            ],
+          ),
+        ],
       );
+  }
+
+  /// Landscape phones, tablets and the web: photos on the left, the story
+  /// on a dark panel on the right (scrolls if the screen is short).
+  Widget _wide(BuildContext context) {
+    final short = Layout.isShort(context);
+    return Scaffold(
+      backgroundColor: ZColors.night,
+      body: Row(
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                PageView.builder(
+                  controller: _pages,
+                  itemCount: _slides.length,
+                  onPageChanged: (i) => setState(() => _index = i),
+                  itemBuilder: (_, i) => Image.asset(
+                    _slides[i].image,
+                    fit: BoxFit.cover,
+                    alignment: _slides[i].alignment,
+                    semanticLabel: 'Look by a Gahza artist',
+                  ),
+                ),
+                const IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [Color(0x001A0F1C), Color(0x001A0F1C), ZColors.night],
+                        stops: [0, 0.7, 1],
+                      ),
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  right: false,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Align(
+                      alignment: AlignmentDirectional.topStart,
+                      child: GahzaWordmark(size: short ? 24 : 30),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: (MediaQuery.sizeOf(context).width * 0.46).clamp(340.0, 520.0),
+            child: SafeArea(
+              left: false,
+              child: Stack(
+                children: [
+                  LayoutBuilder(
+                    builder: (context, box) => SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(28, short ? 16 : 56, 28, short ? 12 : 20),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: box.maxHeight - (short ? 28 : 76)),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [_story(context, headlineSize: short ? 30 : 40, compact: short)],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final slide = _slides[_index];
-    final arabic = context.isAr;
+    if (Layout.isWide(context)) return _wide(context);
     final height = MediaQuery.sizeOf(context).height;
-    final headline = arabic ? slide.ar : slide.en;
 
     return Scaffold(
       backgroundColor: ZColors.night,
@@ -193,100 +344,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const GahzaWordmark(size: 30),
-                      AnimatedOpacity(
-                        duration: const Duration(milliseconds: 200),
-                        opacity: _index < _slides.length - 1 ? 1 : 0,
-                        child: _PillButton(
-                          label: context.tr('Skip', 'تخطي'),
-                          onPressed: _index < _slides.length - 1 ? _skip : null,
-                        ),
-                      ),
-                    ],
+                  const Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: GahzaWordmark(size: 30),
                   ),
                   const Spacer(),
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 480),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _Dots(count: _slides.length, index: _index),
-                          const SizedBox(height: 22),
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 250),
-                            child: Column(
-                              key: ValueKey(_index),
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text.rich(
-                                  TextSpan(
-                                    style: ZType.display(size: 44, color: Colors.white)
-                                        .copyWith(height: 1.04, letterSpacing: -0.5),
-                                    children: [
-                                      TextSpan(text: headline[0]),
-                                      TextSpan(
-                                        text: headline[1],
-                                        style: ZType.display(
-                                          size: 44,
-                                          color: ZColors.pinkLight,
-                                          italic: true,
-                                        ).copyWith(height: 1.04, letterSpacing: -0.5),
-                                      ),
-                                      TextSpan(text: headline[2]),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  arabic ? slide.bodyAr : slide.bodyEn,
-                                  style: ZType.ui(size: 15, color: const Color(0xFFE9DEE6))
-                                      .copyWith(height: 1.55),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 26),
-                          FilledButton(
-                            onPressed: () => context.push('/sign-up?role=client'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Colors.white,
-                              foregroundColor: ZColors.inkOnLight,
-                            ),
-                            child: Text(context.tr('Find my artist', 'لاقيلي أرتست')),
-                          ),
-                          const SizedBox(height: 10),
-                          OutlinedButton(
-                            onPressed: () => context.push('/sign-up?role=artist'),
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: Colors.transparent,
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Color(0x73FFFFFF)),
-                            ),
-                            child: Text(context.tr("I'm a makeup artist", 'أنا ميكب أرتست')),
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                context.tr('Already have an account?', 'عندك حساب؟'),
-                                style: ZType.ui(size: 13, color: const Color(0xFFCDBFCB)),
-                              ),
-                              TextButton(
-                                onPressed: () => context.push('/sign-in'),
-                                style: TextButton.styleFrom(foregroundColor: Colors.white),
-                                child: Text(context.tr('Sign in', 'ادخلي')),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                      child: _story(context, headlineSize: 44),
                     ),
                   ),
                 ],
@@ -320,29 +387,6 @@ class _Dots extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// Small translucent pill ("Skip") used on top of photos.
-class _PillButton extends StatelessWidget {
-  const _PillButton({required this.label, required this.onPressed});
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        foregroundColor: Colors.white,
-        backgroundColor: Colors.white.withValues(alpha: 0.14),
-        minimumSize: const Size(44, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        shape: const StadiumBorder(side: BorderSide(color: Color(0x47FFFFFF))),
-        textStyle: ZType.ui(size: 13, weight: FontWeight.w600),
-      ),
-      child: Text(label),
     );
   }
 }
@@ -464,7 +508,14 @@ class _SignInScreenState extends State<SignInScreen> {
               child: _busy ? const _ButtonSpinner() : Text(context.tr('Sign in', 'دخول')),
             ),
             const _OrDivider(),
-            _GoogleButton(onPressed: _busy ? null : () => _run(AuthService.signInWithGoogle)),
+            _GoogleButton(
+              onPressed: _busy
+                  ? null
+                  : () {
+                      ChooseRoleScreen.pendingRole = null; // a new account asks
+                      _run(AuthService.signInWithGoogle);
+                    },
+            ),
             const SizedBox(height: 12),
             _SwitchLink(
               text: context.tr('New to Gahza?', 'جديدة على جاهزة؟'),
@@ -486,7 +537,7 @@ class SignUpScreen extends StatefulWidget {
     this.roleChosen = false,
   });
 
-  /// "I'm a makeup artist" on Welcome opens this with [UserRole.artist].
+  /// "I'm an artist" on Welcome opens this with [UserRole.artist].
   final UserRole initialRole;
 
   /// True when the role was already picked on Welcome, so the role picker is
@@ -651,7 +702,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
               onPressed: _busy
                   ? null
                   : () async {
-                      // Google accounts pick their role on the next screen.
+                      // Google accounts finish on the next screen; it skips
+                      // the role question when Welcome already answered it.
+                      ChooseRoleScreen.pendingRole = widget.roleChosen ? _role : null;
                       setState(() => _busy = true);
                       try {
                         await AuthService.signInWithGoogle();
@@ -681,12 +734,17 @@ class _SignUpScreenState extends State<SignUpScreen> {
 class ChooseRoleScreen extends StatefulWidget {
   const ChooseRoleScreen({super.key});
 
+  /// The role picked on Welcome before "Continue with Google", so this
+  /// screen doesn't ask it again. Null when it wasn't picked yet.
+  static UserRole? pendingRole;
+
   @override
   State<ChooseRoleScreen> createState() => _ChooseRoleScreenState();
 }
 
 class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
-  UserRole _role = UserRole.client;
+  final UserRole? _chosen = ChooseRoleScreen.pendingRole;
+  late UserRole _role = _chosen ?? UserRole.client;
   late final TextEditingController _name = TextEditingController(
     text: context.read<SessionProvider>().firebaseUser?.displayName ?? '',
   );
@@ -707,7 +765,9 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
     return _AuthScaffold(
       image: 'assets/images/onboarding_3.jpg',
       title: context.isAr ? const ['خطوة ', 'أخيرة', '.'] : const ['One ', 'last', ' step.'],
-      subtitle: context.tr('How will you use Gahza?', 'هتستخدمي جاهزة إزاي؟'),
+      subtitle: _chosen == null
+          ? context.tr('How will you use Gahza?', 'هتستخدمي جاهزة إزاي؟')
+          : context.tr('Just your name and number.', 'بس اسمك ورقمك.'),
       // Signed in but no profile yet: going back means leaving this account.
       onBack: session.signOut,
       child: Form(
@@ -715,8 +775,10 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            RolePicker(value: _role, onChanged: (r) => setState(() => _role = r)),
-            const SizedBox(height: 18),
+            if (_chosen == null) ...[
+              RolePicker(value: _role, onChanged: (r) => setState(() => _role = r)),
+              const SizedBox(height: 18),
+            ],
             TextFormField(
               controller: _name,
               decoration: InputDecoration(
@@ -742,6 +804,7 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                           name: _name.text.trim(),
                           phone: _phone.text.trim(),
                         );
+                        ChooseRoleScreen.pendingRole = null;
                       } catch (e) {
                         debugPrint('Profile setup failed: $e');
                         if (context.mounted) showSnack(context, AuthService.messageFor(e), error: true);
@@ -890,10 +953,119 @@ class _AuthScaffold extends StatelessWidget {
   /// Replaces the default back action (pop, or go to Welcome).
   final VoidCallback? onBack;
 
+  Widget _backButton(BuildContext context) => IconButton(
+        tooltip: context.tr('Back', 'رجوع'),
+        onPressed: onBack ?? () => context.canPop() ? context.pop() : context.go('/welcome'),
+        style: IconButton.styleFrom(
+          backgroundColor: Colors.white.withValues(alpha: 0.92),
+          foregroundColor: ZColors.inkOnLight,
+          fixedSize: const Size(44, 44),
+        ),
+        icon: const Icon(Icons.chevron_left),
+      );
+
+  Widget _heading(BuildContext context, double size) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(TextSpan(
+            style: ZType.display(size: size, color: Colors.white).copyWith(height: 1.05),
+            children: [
+              TextSpan(text: title[0]),
+              TextSpan(
+                text: title[1],
+                style: ZType.display(size: size, color: ZColors.pinkLight, italic: true).copyWith(height: 1.05),
+              ),
+              TextSpan(text: title[2]),
+            ],
+          )),
+          if (subtitle != null) ...[
+            const SizedBox(height: 6),
+            Text(subtitle!, style: ZType.ui(size: 14, color: const Color(0xFFE9DEE6)).copyWith(height: 1.45)),
+          ],
+        ],
+      );
+
+  /// Landscape phones, tablets and the web: photo with the title on the
+  /// left, the form on the right.
+  Widget _wide(BuildContext context) {
+    final t = Theme.of(context);
+    final short = Layout.isShort(context);
+    return Scaffold(
+      body: Row(
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.asset(image, fit: BoxFit.cover, alignment: const Alignment(0, -0.5)),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x553B1D3F), Color(0x993B1D3F), Color(0xF23B1D3F)],
+                      stops: [0, 0.45, 1],
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  right: false,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(16, 8, 24, short ? 20 : 40),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            _backButton(context),
+                            const Spacer(),
+                            GahzaWordmark(size: short ? 20 : 24, arabicColor: ZColors.pinkLight),
+                          ],
+                        ),
+                        const Spacer(),
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 8),
+                          child: _heading(context, short ? 30 : 38),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: (MediaQuery.sizeOf(context).width * 0.5).clamp(360.0, 560.0),
+            child: ColoredBox(
+              color: t.scaffoldBackgroundColor,
+              child: SafeArea(
+                left: false,
+                child: LayoutBuilder(
+                  builder: (context, box) => SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(28, 20, 28, 20),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: box.maxHeight - 40),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 440),
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (Layout.isWide(context)) return _wide(context);
     final t = Theme.of(context);
-    final titleStyle = ZType.display(size: 38, color: Colors.white).copyWith(height: 1.05);
 
     return Scaffold(
       body: SingleChildScrollView(
@@ -925,17 +1097,7 @@ class _AuthScaffold extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              IconButton(
-                                  tooltip: context.tr('Back', 'رجوع'),
-                                  onPressed: onBack ??
-                                      () => context.canPop() ? context.pop() : context.go('/welcome'),
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: Colors.white.withValues(alpha: 0.92),
-                                    foregroundColor: ZColors.inkOnLight,
-                                    fixedSize: const Size(44, 44),
-                                  ),
-                                  icon: const Icon(Icons.chevron_left),
-                                ),
+                              _backButton(context),
                               const Spacer(),
                               const GahzaWordmark(size: 24, arabicColor: ZColors.pinkLight),
                             ],
@@ -943,29 +1105,7 @@ class _AuthScaffold extends StatelessWidget {
                           const Spacer(),
                           Padding(
                             padding: const EdgeInsetsDirectional.only(start: 8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text.rich(TextSpan(
-                                  style: titleStyle,
-                                  children: [
-                                    TextSpan(text: title[0]),
-                                    TextSpan(
-                                      text: title[1],
-                                      style: ZType.display(size: 38, color: ZColors.pinkLight, italic: true)
-                                          .copyWith(height: 1.05),
-                                    ),
-                                    TextSpan(text: title[2]),
-                                  ],
-                                )),
-                                if (subtitle != null) ...[
-                                  const SizedBox(height: 6),
-                                  Text(subtitle!,
-                                      style: ZType.ui(size: 14, color: const Color(0xFFE9DEE6))
-                                          .copyWith(height: 1.45)),
-                                ],
-                              ],
-                            ),
+                            child: _heading(context, 38),
                           ),
                         ],
                       ),

@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../core/layout.dart';
 import '../../core/gahza_ui.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
@@ -66,61 +67,85 @@ class _StudioLocationPickerState extends State<StudioLocationPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final header = GahzaHeader(
+      title: context.isAr ? const ['فين ', 'الاستوديو', '؟'] : const ['Where can clients ', 'visit', ' you?'],
+      subtitle: context.tr(
+        'Move the map so the pin sits on your studio or salon. Clients see this spot, not your live location.',
+        'حركي الخريطة لحد ما الدبوس ييجي على الاستوديو. العملاء بيشوفوا المكان ده، مش مكانك اللحظي.',
+      ),
+      onBack: () => Navigator.pop(context),
+    );
+    final map = Stack(
+      alignment: Alignment.center,
+      children: [
+        GoogleMap(
+          initialCameraPosition: CameraPosition(target: _center, zoom: widget.initial == null ? 12 : 16),
+          onMapCreated: (c) => _map = c,
+          onCameraMove: (p) => _center = p.target,
+          myLocationEnabled: false,
+          myLocationButtonEnabled: false,
+          zoomControlsEnabled: false,
+          mapToolbarEnabled: false,
+        ),
+        // Fixed centre pin; its tip marks the spot.
+        const IgnorePointer(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: 44),
+            child: Icon(Icons.location_on_rounded, size: 48, color: ZColors.rosewood),
+          ),
+        ),
+        PositionedDirectional(
+          end: 16,
+          bottom: 16,
+          child: SafeArea(
+            top: false,
+            child: FloatingActionButton.small(
+              heroTag: 'studio-me',
+              tooltip: context.tr('Go to my location', 'روحي لمكاني'),
+              onPressed: _locating ? null : _goToMe,
+              backgroundColor: ZColors.surface,
+              foregroundColor: ZColors.rosewood,
+              child: _locating
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.my_location_rounded),
+            ),
+          ),
+        ),
+      ],
+    );
+    final button = GahzaBottomBar(
+      child: GahzaPrimaryButton(
+        label: context.tr('Use this spot', 'استخدمي المكان ده'),
+        onPressed: () => Navigator.pop(context, _center),
+      ),
+    );
+
+    // Landscape / web: explanation and button on the side, map beside them.
+    if (Layout.isWide(context)) {
+      return Scaffold(
+        body: Row(
+          children: [
+            SizedBox(
+              width: 360,
+              child: MediaQuery.removePadding(
+                context: context,
+                removeRight: true,
+                child: Column(
+                  children: [
+                    Expanded(child: SingleChildScrollView(child: header)),
+                    button,
+                  ],
+                ),
+              ),
+            ),
+            Expanded(child: MediaQuery.removePadding(context: context, removeLeft: true, child: map)),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       body: Column(
-        children: [
-          GahzaHeader(
-            title: context.isAr ? const ['فين ', 'الاستوديو', '؟'] : const ['Where can clients ', 'visit', ' you?'],
-            subtitle: context.tr(
-              'Move the map so the pin sits on your studio or salon. Clients see this spot, not your live location.',
-              'حركي الخريطة لحد ما الدبوس ييجي على الاستوديو. العملاء بيشوفوا المكان ده، مش مكانك اللحظي.',
-            ),
-            onBack: () => Navigator.pop(context),
-          ),
-          Expanded(
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                GoogleMap(
-                  initialCameraPosition: CameraPosition(target: _center, zoom: widget.initial == null ? 12 : 16),
-                  onMapCreated: (c) => _map = c,
-                  onCameraMove: (p) => _center = p.target,
-                  myLocationEnabled: false,
-                  myLocationButtonEnabled: false,
-                  zoomControlsEnabled: false,
-                  mapToolbarEnabled: false,
-                ),
-                // Fixed centre pin; its tip marks the spot.
-                const IgnorePointer(
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: 44),
-                    child: Icon(Icons.location_on_rounded, size: 48, color: ZColors.rosewood),
-                  ),
-                ),
-                PositionedDirectional(
-                  end: 16,
-                  bottom: 16,
-                  child: FloatingActionButton.small(
-                    heroTag: 'studio-me',
-                    tooltip: context.tr('Go to my location', 'روحي لمكاني'),
-                    onPressed: _locating ? null : _goToMe,
-                    backgroundColor: ZColors.surface,
-                    foregroundColor: ZColors.rosewood,
-                    child: _locating
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.my_location_rounded),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          GahzaBottomBar(
-            child: GahzaPrimaryButton(
-              label: context.tr('Use this spot', 'استخدمي المكان ده'),
-              onPressed: () => Navigator.pop(context, _center),
-            ),
-          ),
-        ],
+        children: [header, Expanded(child: map), button],
       ),
     );
   }
