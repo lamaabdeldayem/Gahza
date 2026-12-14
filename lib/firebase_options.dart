@@ -23,10 +23,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for ios - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return ios;
       case TargetPlatform.macOS:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for macos - '
@@ -63,5 +60,16 @@ class DefaultFirebaseOptions {
     projectId: 'zaffa-2c311',
     authDomain: 'zaffa-2c311.firebaseapp.com',
     storageBucket: 'zaffa-2c311.firebasestorage.app',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyBVGywQwt5jFo2bCSKuEqKk7WDmQzPvrp0',
+    appId: '1:645664025035:ios:e0a8f7a000b8876de02e4e',
+    messagingSenderId: '645664025035',
+    projectId: 'zaffa-2c311',
+    storageBucket: 'zaffa-2c311.firebasestorage.app',
+    androidClientId: '645664025035-sbn42uv98f9vfleba4rd4u6vuab3o58e.apps.googleusercontent.com',
+    iosClientId: '645664025035-5vn9jrt8dgk1u9fkurc9su81hr2bc1ro.apps.googleusercontent.com',
+    iosBundleId: 'com.zaffa.zaffa',
   );
 }

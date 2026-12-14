@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hive_ce_flutter/hive_ce_flutter.dart';
 
+import '../../services/location_service.dart';
 import '../../core/format.dart';
 import '../../core/l10n.dart';
 import '../../core/theme.dart';
@@ -26,7 +27,7 @@ Widget netImage(
     alignment: alignment,
     webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
     errorBuilder: (_, _, _) =>
-        fallback ?? const ColoredBox(color: ZColors.blush, child: Icon(Icons.broken_image_outlined)),
+        fallback ?? ColoredBox(color: ZColors.blush, child: Icon(Icons.broken_image_outlined)),
   );
 }
 
@@ -87,7 +88,7 @@ class ArtistAvatar extends StatelessWidget {
       alignment: Alignment.center,
       decoration: const BoxDecoration(color: ZColors.aubergine, shape: BoxShape.circle),
       child: Text(initialsOf(name).substring(0, 1),
-          style: ZType.display(size: size * 0.46, color: ZColors.blush)),
+          style: ZType.display(size: size * 0.46, color: ZColors.blushOnDark)),
     );
     if (url == null || url!.isEmpty) return letter;
     return ClipOval(child: SizedBox(width: size, height: size, child: netImage(url!, fallback: letter)));
@@ -166,7 +167,7 @@ class TopArtistCard extends StatelessWidget {
                           const Icon(Icons.star_rounded, size: 13, color: ZColors.rosewood),
                           const SizedBox(width: 3),
                           Text(artist.rating.toStringAsFixed(1),
-                              style: ZType.ui(size: 11, weight: FontWeight.w700, color: ZColors.ink)),
+                              style: ZType.ui(size: 11, weight: FontWeight.w700, color: ZColors.inkOnLight)),
                         ],
                       ),
                     ),
@@ -184,9 +185,46 @@ class TopArtistCard extends StatelessWidget {
                 style: ZType.ui(size: 12, color: Theme.of(context).hintColor)),
             Text(context.tr('From ${egp(artist.priceFrom)}', 'من ${egp(artist.priceFrom)}'),
                 style: ZType.ui(size: 12, weight: FontWeight.w600, color: ZColors.rosewoodDark)),
+            DistanceLabel(artist: artist),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "📍 2.3 km away" from this device to the artist's studio pin. Hidden when
+/// either location is unknown. Rebuilds when the device location updates.
+class DistanceLabel extends StatelessWidget {
+  const DistanceLabel({super.key, required this.artist, this.size = 12});
+  final ArtistProfile artist;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: LocationService.current,
+      builder: (context, _, _) {
+        final km = LocationService.distanceKm(artist);
+        if (km == null) return const SizedBox.shrink();
+        final d = LocationService.formatKm(km);
+        return Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.near_me_rounded, size: size + 1, color: Theme.of(context).hintColor),
+              const SizedBox(width: 3),
+              Flexible(
+                child: Text(context.tr('$d away', 'على بعد $d'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ZType.ui(size: size, color: Theme.of(context).hintColor)),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -251,6 +289,7 @@ class ArtistCard extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(context.tr('From ${egp(artist.priceFrom)}', 'من ${egp(artist.priceFrom)}'),
                         style: ZType.ui(size: 12.5, weight: FontWeight.w700, color: ZColors.rosewoodDark)),
+                    DistanceLabel(artist: artist),
                   ],
                 ),
               ),

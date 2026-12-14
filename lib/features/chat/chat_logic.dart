@@ -61,3 +61,17 @@ List<Booking> chatListOrder(List<Booking> all) {
     ..sort((a, b) => a.date.compareTo(b.date));
   return [...talked, ...quiet];
 }
+
+/// Anti-harassment limit: before the artist has answered a new request, the
+/// client can send this many messages. After the artist replies (a message,
+/// an offer, or accepting) the chat is unlimited.
+const kClientMessagesBeforeReply = 3;
+
+/// Messages the client may still send, or null when there is no limit.
+/// Mirrors firestore.rules, which count with the booking's
+/// clientMsgsBeforeReply field.
+int? clientMessagesLeft(Booking b) {
+  if (b.status != BookingStatus.requested || b.artistReplied) return null;
+  final left = kClientMessagesBeforeReply - b.clientMsgsBeforeReply;
+  return left < 0 ? 0 : left;
+}

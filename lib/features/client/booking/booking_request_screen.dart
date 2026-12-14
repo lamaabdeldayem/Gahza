@@ -565,7 +565,7 @@ class _DraftBanner extends StatelessWidget {
       decoration: BoxDecoration(color: ZColors.blush, borderRadius: BorderRadius.circular(14)),
       child: Row(
         children: [
-          const Icon(Icons.history_rounded, size: 18, color: ZColors.rosewoodDark),
+          Icon(Icons.history_rounded, size: 18, color: ZColors.rosewoodDark),
           const SizedBox(width: 8),
           Expanded(
             child: Text(context.tr('We kept your draft$when', 'رجّعنالك المسودة$when'),
@@ -653,8 +653,8 @@ class _PersonRow extends StatelessWidget {
   final VoidCallback onTap;
   final bool error;
 
-  static const _tones = [
-    (ZColors.aubergine, ZColors.blush),
+  static List<(Color, Color)> get _tones => [
+    (ZColors.aubergine, ZColors.blushOnDark),
     (ZColors.champagne, Color(0xFF5A3A22)),
     (ZColors.blush, ZColors.blushText),
   ];
@@ -736,7 +736,7 @@ class _DashedButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: const _DashedBorderPainter(color: ZColors.lineStrong, radius: 16),
+      painter: _DashedBorderPainter(color: ZColors.lineStrong, radius: 16),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -836,7 +836,7 @@ class _ReferenceCard extends StatelessWidget {
                     style: ZType.ui(size: 13, weight: FontWeight.w700)),
                 Row(
                   children: [
-                    const Icon(Icons.auto_awesome, size: 12, color: ZColors.rosewoodDark),
+                    Icon(Icons.auto_awesome, size: 12, color: ZColors.rosewoodDark),
                     const SizedBox(width: 4),
                     Flexible(
                       child: Text(context.tr('Your artist will see this look', 'الأرتست هتشوف اللوك ده'),
@@ -1259,7 +1259,7 @@ class _SentView extends StatelessWidget {
                     child: Container(
                       width: 88,
                       height: 88,
-                      decoration: const BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
+                      decoration: BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
                       child: const Icon(Icons.check_rounded, size: 46, color: ZColors.rosewood),
                     ),
                   ),

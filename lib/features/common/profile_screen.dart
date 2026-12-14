@@ -35,7 +35,7 @@ class ProfileScreen extends StatelessWidget {
     final user = session.user;
 
     if (user == null) {
-      return const Scaffold(backgroundColor: ZColors.porcelain, body: SkeletonList());
+      return Scaffold(backgroundColor: ZColors.porcelain, body: SkeletonList());
     }
 
     final roleLabel = switch (user.role) {
@@ -43,10 +43,6 @@ class ProfileScreen extends StatelessWidget {
       UserRole.artist => context.tr('Artist', 'أرتست'),
       UserRole.admin => context.tr('Admin', 'أدمن'),
     };
-    final contact = [
-      if (user.email.isNotEmpty) user.email,
-      if ((user.phone ?? '').isNotEmpty) user.phone!,
-    ].join(' · ');
 
     Future<void> signOut() async {
       try {
@@ -99,10 +95,6 @@ class ProfileScreen extends StatelessWidget {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: ZType.display(size: 28, color: Colors.white).copyWith(height: 1.05)),
-                              if (contact.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(contact, style: ZType.ui(size: 12.5, color: kHeaderSoft)),
-                              ],
                               const SizedBox(height: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -427,6 +419,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 GahzaLabel(context.tr('Your details', 'بياناتك'), icon: Icons.person_outline_rounded),
+                                if (_user.email.isNotEmpty) ...[
+                                  TextFormField(
+                                    initialValue: _user.email,
+                                    readOnly: true,
+                                    enabled: false,
+                                    decoration: InputDecoration(
+                                      labelText: context.tr('Email', 'الإيميل'),
+                                      prefixIcon: const Icon(Icons.mail_outline_rounded),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+                                ],
                                 TextFormField(
                                   controller: _name,
                                   enabled: !_saving,

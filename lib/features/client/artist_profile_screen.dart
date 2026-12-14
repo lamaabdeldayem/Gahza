@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+
 import '../../core/constants.dart';
 import '../../core/format.dart';
 import '../../core/l10n.dart';
@@ -20,6 +21,7 @@ import '../../models/review.dart';
 import '../../providers/session_provider.dart';
 import '../../repositories/artist_repository.dart';
 import '../../repositories/review_repository.dart';
+import '../../services/location_service.dart';
 import 'artist_widgets.dart';
 
 class ArtistProfileScreen extends StatefulWidget {
@@ -156,6 +158,10 @@ class _ArtistPageState extends State<_ArtistPage> {
                                         style: ZType.ui(size: 13.5, color: t.colorScheme.onSurface)
                                             .copyWith(height: 1.5)),
                                   ],
+                                  if (artist.lat != null && artist.lng != null) ...[
+                                    const SizedBox(height: 13),
+                                    _StudioMap(artist: artist),
+                                  ],
                                   const SizedBox(height: 13),
                                   _Tabs(value: _tab, onChanged: (v) => setState(() => _tab = v)),
                                   const SizedBox(height: 13),
@@ -272,6 +278,7 @@ class _NameRow extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(details, style: ZType.ui(size: 12.5, color: t.hintColor)),
+              DistanceLabel(artist: artist, size: 12.5),
             ],
           ),
         ),
@@ -335,7 +342,7 @@ class _AiSummary extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 1),
             child: Icon(Icons.auto_awesome, size: 18, color: ZColors.rosewoodDark),
           ),
@@ -685,6 +692,56 @@ class _PriceBar extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Where the artist receives clients: only the general area and distance.
+/// The exact pin is shown on the booking once it is confirmed.
+class _StudioMap extends StatelessWidget {
+  const _StudioMap({required this.artist});
+  final ArtistProfile artist;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final area = LocationService.nearestArea(artist.lat!, artist.lng!);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(Icons.storefront_outlined, size: 17, color: ZColors.rosewoodDark),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      area == null
+                          ? context.tr('Has a studio', 'عندها استوديو')
+                          : context.tr('Studio in $area', 'استوديو في $area'),
+                      style: ZType.ui(size: 13.5, weight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  DistanceLabel(artist: artist, size: 12.5),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                context.tr('Exact location is shared once your booking is confirmed.',
+                    'العنوان بالظبط بيظهر بعد تأكيد الحجز.'),
+                style: ZType.ui(size: 12, color: t.hintColor),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

@@ -32,3 +32,6 @@ secrets.json
 service-account*.json
 
 rules-tests/node_modules/
+
+# Google Maps iOS key
+ios/Flutter/Secrets.xcconfig

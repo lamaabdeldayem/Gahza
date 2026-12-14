@@ -350,17 +350,79 @@ class SessionProvider extends ChangeNotifier {
     _notifySafely();
 
     try {
-      final fbUser = await AuthService.signUpWithEmail(email, password, name);
+      final User fbUser;
+      try {
+        fbUser = await AuthService.signUpWithEmail(email, password, name);
+      } on FirebaseAuthException catch (e) {
+        if (e.code != 'email-already-in-use') rethrow;
+        // The email is taken: if the password matches, just sign them in
+        // (and finish the profile if it was never created).
+        await _signInExisting(
+          email: email,
+          password: password,
+          name: name,
+          phone: phone,
+          role: role,
+          original: e,
+        );
+        return;
+      }
 
+      try {
+        await AuthService.createProfile(
+          user: fbUser,
+          role: role,
+          name: name,
+          phone: phone,
+        );
+      } catch (error) {
+        // Without a profile the account would be stuck on "choose role" and
+        // the email couldn't be registered again, so undo the sign-up.
+        debugPrint('Profile creation failed, removing new account: $error');
+        try {
+          await fbUser.delete();
+        } catch (deleteError) {
+          debugPrint('Could not remove new account: $deleteError');
+          await AuthService.signOut();
+        }
+        rethrow;
+      }
+    } finally {
+      _isRegistering = false;
+      _notifySafely();
+    }
+  }
+
+  /// Sign-up hit an existing account. Signs in with the same password; if
+  /// that account has no profile yet, creates it from the sign-up form.
+  /// Throws [original] (email-already-in-use) when the password is wrong, so
+  /// the screen can offer to go to sign-in.
+  Future<void> _signInExisting({
+    required String email,
+    required String password,
+    required String name,
+    required String phone,
+    required UserRole role,
+    required FirebaseAuthException original,
+  }) async {
+    try {
+      await AuthService.signInWithEmail(email, password);
+    } on FirebaseAuthException catch (e) {
+      debugPrint('Existing account sign-in failed: ${e.code}');
+      throw original;
+    }
+
+    final user = FirebaseAuth.instance.currentUser!;
+    final profile = await Db.users
+        .doc(user.uid)
+        .get(const GetOptions(source: Source.server));
+    if (!profile.exists) {
       await AuthService.createProfile(
-        user: fbUser,
+        user: user,
         role: role,
         name: name,
         phone: phone,
       );
-    } finally {
-      _isRegistering = false;
-      _notifySafely();
     }
   }
 

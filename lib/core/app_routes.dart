@@ -12,6 +12,7 @@ class AppRoutes {
   static const register = '/sign-up';
   static const chooseRole = '/choose-role';
   static const sessionError = '/session-error';
+  static const permissions = '/permissions';
 
   // Common
   static const editProfile = '/profile/edit';

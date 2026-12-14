@@ -68,7 +68,29 @@ class _ZaffaAppState extends State<ZaffaApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
 
+      // Screens read ZColors' neutral tokens, which follow the active theme.
+      // Re-key the tree when brightness flips so every screen repaints.
+      builder: (context, child) {
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        ZColors.isDark = dark;
+        return KeyedSubtree(key: ValueKey(dark), child: child!);
+      },
+
+      // No Android "stretch" when a list hits its end.
+      scrollBehavior: const _GahzaScrollBehavior(),
+
       routerConfig: _router,
     );
   }
+}
+
+class _GahzaScrollBehavior extends MaterialScrollBehavior {
+  const _GahzaScrollBehavior();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
 }

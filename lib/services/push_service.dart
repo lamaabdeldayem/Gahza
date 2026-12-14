@@ -20,6 +20,7 @@ import '../models/app_user.dart';
 import '../providers/session_provider.dart';
 
 import 'db.dart';
+import 'local_store.dart';
 
 class PushService {
   PushService._();
@@ -386,7 +387,11 @@ class PushService {
     try {
       final messaging = FirebaseMessaging.instance;
 
-      final permission = await messaging.requestPermission();
+      // Only show the system dialog after the permissions screen explained
+      // why; before that, just use whatever the user already allowed.
+      final permission = LocalStore.settings.get('permissionsPrimerSeen') == true
+          ? await messaging.requestPermission()
+          : await messaging.getNotificationSettings();
 
       if (!isCurrent()) return;
 

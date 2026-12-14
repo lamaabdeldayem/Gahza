@@ -57,6 +57,10 @@ class ChatRepository {
       },
       'lastMessageAt': FieldValue.serverTimestamp(),
       'chatRead.$uid': FieldValue.serverTimestamp(),
+      // Anti-harassment counter, checked by firestore.rules.
+      if (uid == b.clientId && b.status == BookingStatus.requested && !b.artistReplied)
+        'clientMsgsBeforeReply': FieldValue.increment(1),
+      if (uid == b.artistId && !b.artistReplied) 'artistReplied': true,
     });
     return batch.commit();
   }

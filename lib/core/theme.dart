@@ -7,22 +7,39 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class ZColors {
+  /// Set by the app from the active theme (light/dark). The neutral tokens
+  /// below follow it, so screens that use them work in dark mode too.
+  static bool isDark = false;
+
   // Brand
   static const aubergine = Color(0xFF3B1D3F); // brand, dark cards
   static const night = Color(0xFF1A0F1C); // photo overlays, dark mode
   static const rosewood = Color(0xFFB24A68); // main actions
-  static const rosewoodDark = Color(0xFF8E3450); // labels on blush
-  static const blush = Color(0xFFF6E7EA); // AI, highlights, selected
-  static const blushText = Color(0xFF5A2840); // text on blush
+  static Color get rosewoodDark =>
+      isDark ? const Color(0xFFE38AA6) : const Color(0xFF8E3450); // labels on blush
+  static Color get blush =>
+      isDark ? const Color(0xFF4A2A47) : const Color(0xFFF6E7EA); // AI, highlights, selected
+  static Color get blushText =>
+      isDark ? const Color(0xFFF2C6D2) : const Color(0xFF5A2840); // text on blush
   static const pinkLight = Color(0xFFF2C6D2); // accents on dark
+  static const blushOnDark = Color(0xFFF6E7EA); // light blush text on aubergine/photos
+  static const inkOnLight = Color(0xFF221A24); // dark text on surfaces that stay white
   static const champagne = Color(0xFFEAD9C6); // warm accents
 
-  // Neutrals
-  static const porcelain = Color(0xFFFAF6F3); // app background
-  static const ink = Color(0xFF221A24); // text
-  static const muted = Color(0xFF6E6470); // secondary text
-  static const line = Color(0xFFECE3E3); // borders
-  static const lineStrong = Color(0xFFD9C6CC); // outlined buttons
+  // Neutrals (adapt to dark mode)
+  static Color get porcelain => isDark ? night : _porcelain; // app background
+  static Color get surface => isDark ? plumSurface : Colors.white; // cards, sheets
+  static Color get ink => isDark ? Colors.white : _ink; // text
+  static Color get muted => isDark ? const Color(0xFFCDBFCB) : _muted; // secondary text
+  static Color get line => isDark ? const Color(0xFF3E2A42) : _line; // borders
+  static Color get lineStrong =>
+      isDark ? const Color(0xFF5A4060) : const Color(0xFFD9C6CC); // outlined buttons
+
+  // Light values, for the light theme itself.
+  static const _porcelain = Color(0xFFFAF6F3);
+  static const _ink = Color(0xFF221A24);
+  static const _muted = Color(0xFF6E6470);
+  static const _line = Color(0xFFECE3E3);
 
   // Status
   static const success = Color(0xFF1F5A3C);
@@ -33,9 +50,9 @@ class ZColors {
 
   // Old names, kept so code written with the previous theme still compiles.
   static const rose = rosewood;
-  static const roseDark = rosewoodDark;
+  static Color get roseDark => rosewoodDark;
   static const gold = champagne;
-  static const cream = porcelain;
+  static Color get cream => porcelain;
   static const plum = night;
   static const plumSurface = Color(0xFF2A1A2D);
 }
@@ -102,11 +119,11 @@ class ZTheme {
 
   static ThemeData _build(Brightness b) {
     final dark = b == Brightness.dark;
-    final bg = dark ? ZColors.night : ZColors.porcelain;
+    final bg = dark ? ZColors.night : ZColors._porcelain;
     final surface = dark ? ZColors.plumSurface : Colors.white;
-    final onBg = dark ? Colors.white : ZColors.ink;
-    final muted = dark ? const Color(0xFFCDBFCB) : ZColors.muted;
-    final line = dark ? const Color(0xFF3E2A42) : ZColors.line;
+    final onBg = dark ? Colors.white : ZColors._ink;
+    final muted = dark ? const Color(0xFFCDBFCB) : ZColors._muted;
+    final line = dark ? const Color(0xFF3E2A42) : ZColors._line;
     final primary = dark ? const Color(0xFFE38AA6) : ZColors.rosewood;
     final onPrimary = dark ? ZColors.night : Colors.white;
     final radius = BorderRadius.circular(16);
@@ -123,7 +140,7 @@ class ZTheme {
           surface: surface,
           onSurface: onBg,
           onSurfaceVariant: muted,
-          outline: dark ? line : ZColors.lineStrong,
+          outline: dark ? line : const Color(0xFFD9C6CC),
           outlineVariant: line,
           error: ZColors.danger,
         );
@@ -208,7 +225,7 @@ class ZTheme {
           foregroundColor: onBg,
           backgroundColor: surface,
           minimumSize: const Size(64, 56),
-          side: BorderSide(color: dark ? line : ZColors.lineStrong),
+          side: BorderSide(color: dark ? line : const Color(0xFFD9C6CC)),
           shape: RoundedRectangleBorder(borderRadius: radius),
           textStyle: buttonText,
         ),
@@ -236,7 +253,7 @@ class ZTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: dark ? const Color(0xFF4A2A47) : ZColors.blush,
+        indicatorColor: dark ? const Color(0xFF4A2A47) : const Color(0xFFF6E7EA),
         height: 72,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
@@ -254,7 +271,7 @@ class ZTheme {
       progressIndicatorTheme: ProgressIndicatorThemeData(color: primary),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: dark ? ZColors.plumSurface : ZColors.ink,
+        backgroundColor: dark ? ZColors.plumSurface : ZColors._ink,
         contentTextStyle: ZType.ui(size: 14, color: Colors.white),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),

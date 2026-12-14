@@ -149,7 +149,7 @@ class ComingSoon extends StatelessWidget {
               Container(
                 width: 76,
                 height: 76,
-                decoration: const BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
+                decoration: BoxDecoration(color: ZColors.blush, shape: BoxShape.circle),
                 child: Icon(icon, size: 34, color: ZColors.rosewood),
               ),
               const SizedBox(height: 18),
