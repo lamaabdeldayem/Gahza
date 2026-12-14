@@ -59,13 +59,23 @@ function redactReviewText(value) {
     .slice(0, 500);
 }
 
+function sanitizeGeminiError(value) {
+  return String(value || "Unknown Gemini error")
+    .replace(/AIza[\w-]{20,}/g, "[redacted-api-key]")
+    .replace(/([?&](?:key|api_key)=)[^&\s]+/gi, "$1[redacted]")
+    .replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, "[redacted email]")
+    .replace(/(?<!\d)\+?\d[\d ()-]{7,}\d(?!\d)/g, "[redacted phone]")
+    .replace(/\s+/g, " ")
+    .slice(0, 300);
+}
+
 /** Generate summaries only from this trusted Functions trigger. */
 async function generateReviewSummary(texts) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || texts.length === 0) return null;
 
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -80,7 +90,18 @@ async function generateReviewSummary(texts) {
     },
   );
   if (!response.ok) {
-    logger.warn(`review summary request failed: ${response.status}`);
+    const errorText = await response.text();
+    let providerMessage = "Provider returned a non-JSON error response";
+    try {
+      const errorBody = JSON.parse(errorText);
+      providerMessage = errorBody.error?.message || errorBody.error?.status || errorText;
+    } catch (_) {
+      // Keep the sanitized raw response when the provider does not return JSON.
+    }
+    logger.warn(
+      `review summary request failed: status=${response.status} ` +
+      `model=gemini-3.5-flash-lite message=${sanitizeGeminiError(providerMessage)}`,
+    );
     return null;
   }
   const body = await response.json();

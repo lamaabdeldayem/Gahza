@@ -168,10 +168,18 @@ separate ownership-only delete rule because delete requests have no
 
 Review summaries are now prepared for trusted persistence in the existing
 `functions/index.js` review trigger. The Admin SDK aggregates the latest
-visible reviews, redacts email/phone patterns, optionally calls Gemini using
-the server-only `GEMINI_API_KEY` runtime secret, and writes
-`artists/{artistId}.aiReviewSummary`. The mobile client only reads the stored
-summary and no longer attempts a protected artist-document write.
+visible reviews, redacts email/phone patterns, calls Gemini using the
+server-only `GEMINI_API_KEY` runtime secret and `gemini-3.5-flash-lite`, and
+writes both `artists/{artistId}.aiReviewSummary` and the legacy
+`reviewSummary` field. The mobile client only reads the stored summary and no
+longer attempts a protected artist-document write.
+
+Local P3-07 verification passed twice using synthetic reviews and the Firebase
+emulators: once with a mocked Gemini response and once with the real Gemini
+API using the free-tier `gahza-ai-test` key supplied only through the local
+`GEMINI_API_KEY` environment variable. Both tests verified rating/count
+aggregation, summary persistence, and regeneration after a new review. These
+tests did not modify the live Firebase project.
 
 Required teammate integration:
 
