@@ -85,8 +85,12 @@ The web build is for fast UI/workflow testing; push notifications are
 phone-only, and the QR scanner can use the "type the code" fallback.
 
 ```powershell
-flutter run -d chrome
+flutter run -d chrome --dart-define=APPCHECK_DEBUG_TOKEN=<your-debug-token>
 ```
+The AI features need an **App Check debug token** (free): Firebase Console →
+App Check → Apps → ⋮ on the web app (and the Android app) → *Manage debug
+tokens* → *Generate token*. Use the same `--dart-define` for
+`flutter run` on Android. Don't commit the token.
 Two accounts at once: run it a second time in another browser profile or an
 Incognito window (each window has its own sign-in).
 

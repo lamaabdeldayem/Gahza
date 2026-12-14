@@ -58,6 +58,7 @@ class _LookMatchScreenState extends State<LookMatchScreen> {
         _tags = look.tags;
       });
     } catch (e) {
+      debugPrint('Look tagging failed: $e');
       if (mounted && _photo == file) setState(() => _error = e);
     } finally {
       if (mounted && _photo == file) setState(() => _analyzing = false);
