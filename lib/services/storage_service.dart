@@ -165,4 +165,13 @@ class StorageService {
       await subscription.cancel();
     }
   }
+
+  /// Deletes a file by its download URL; ignores files that are already gone.
+  static Future<void> deleteByUrl(String url) async {
+    try {
+      await FirebaseStorage.instance.refFromURL(url).delete();
+    } on FirebaseException catch (e) {
+      if (e.code != 'object-not-found') rethrow;
+    }
+  }
 }

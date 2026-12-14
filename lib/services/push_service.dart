@@ -407,9 +407,11 @@ class PushService {
       _token = token;
 
       if (token != null) {
-        await Db.privateMeta(uid).update({
+        // set+merge, not update: accounts made before private/meta existed
+        // don't have the document yet, and update() would fail on them.
+        await Db.privateMeta(uid).set({
           'fcmTokens': FieldValue.arrayUnion([token]),
-        });
+        }, SetOptions(merge: true));
       }
 
       if (!isCurrent()) return;
@@ -431,9 +433,9 @@ class PushService {
 
           if (!isCurrent()) return;
 
-          await ref.update({
+          await ref.set({
             'fcmTokens': FieldValue.arrayUnion([newToken]),
-          });
+          }, SetOptions(merge: true));
 
           if (isCurrent()) {
             _token = newToken;

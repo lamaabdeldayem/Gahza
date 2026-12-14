@@ -9,12 +9,16 @@ import 'core/l10n.dart';
 import 'core/theme.dart';
 import 'core/widgets.dart';
 
+import 'features/admin/admin_screens.dart';
 import 'features/artist/artist_calendar_screen.dart';
 import 'features/artist/artist_onboarding_screen.dart';
 import 'features/artist/artist_requests_screen.dart';
+import 'features/artist/portfolio_screen.dart';
 import 'features/artist/request_reply_screen.dart';
 import 'features/auth/auth_screens.dart';
 import 'features/booking/booking_details_screen.dart';
+import 'features/booking/qr_scan_screen.dart';
+import 'features/booking/review_screen.dart';
 import 'features/chat/chat_screen.dart';
 import 'features/chat/chats_screen.dart';
 import 'features/client/artist_profile_screen.dart';
@@ -22,6 +26,7 @@ import 'features/client/booking/booking_request_screen.dart';
 import 'features/client/bookings/my_bookings_screen.dart';
 import 'features/client/discover_screen.dart';
 import 'features/client/favorites_screen.dart';
+import 'features/client/look_match_screen.dart';
 import 'features/client/nearby_map_screen.dart';
 import 'features/common/permissions_screen.dart';
 import 'features/common/profile_screen.dart';
@@ -235,10 +240,7 @@ GoRouter buildRouter(SessionProvider session) {
               GoRoute(
                 path: AppRoutes.match,
                 name: AppRoutes.matchName,
-                builder: (_, _) => const ComingSoon(
-                  title: 'AI artist matching',
-                  icon: Icons.auto_awesome,
-                ),
+                builder: (_, _) => const LookMatchScreen(),
               ),
             ],
           ),
@@ -381,10 +383,7 @@ GoRouter buildRouter(SessionProvider session) {
               GoRoute(
                 path: AppRoutes.artistPortfolio,
                 name: 'artistPortfolio',
-                builder: (_, _) => const ComingSoon(
-                  title: 'Portfolio',
-                  icon: Icons.photo_library,
-                ),
+                builder: (_, _) => const PortfolioScreen(),
               ),
             ],
           ),
@@ -421,10 +420,7 @@ GoRouter buildRouter(SessionProvider session) {
               GoRoute(
                 path: AppRoutes.adminArtists,
                 name: 'adminArtists',
-                builder: (_, _) => const ComingSoon(
-                  title: 'Verify artists',
-                  icon: Icons.verified,
-                ),
+                builder: (_, _) => const AdminArtistsScreen(),
               ),
             ],
           ),
@@ -434,10 +430,7 @@ GoRouter buildRouter(SessionProvider session) {
               GoRoute(
                 path: AppRoutes.adminReviews,
                 name: 'adminReviews',
-                builder: (_, _) => const ComingSoon(
-                  title: 'Reported reviews',
-                  icon: Icons.flag,
-                ),
+                builder: (_, _) => const AdminReviewsScreen(),
               ),
             ],
           ),
@@ -486,11 +479,15 @@ GoRouter buildRouter(SessionProvider session) {
         routes: [
           GoRoute(
             path: 'review',
-            // Part 4: ratings & reviews.
-            builder: (_, _) => const ComingSoon(
-              title: 'Leave a review',
-              icon: Icons.star_rounded,
-            ),
+            // Part 4: ratings & reviews (client only, see AppRoutes.canAccess).
+            builder: (_, state) =>
+                ReviewScreen(bookingId: state.pathParameters['bookingId']!),
+          ),
+          GoRoute(
+            path: 'scan',
+            // Part 5: QR check-in (artist only, see AppRoutes.canAccess).
+            builder: (_, state) =>
+                QrScanScreen(bookingId: state.pathParameters['bookingId']!),
           ),
         ],
       ),

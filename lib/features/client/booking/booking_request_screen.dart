@@ -24,6 +24,7 @@ import '../../../models/booking.dart';
 import '../../../providers/session_provider.dart';
 import '../../../repositories/artist_repository.dart';
 import '../../../repositories/booking_repository.dart';
+import '../../../services/address_service.dart';
 import '../../../services/local_store.dart';
 import '../../../services/storage_service.dart';
 import '../artist_widgets.dart';
@@ -965,6 +966,32 @@ class _PlaceSheetState extends State<_PlaceSheet> {
   late String _place = widget.place;
   late final _address = TextEditingController(text: widget.address);
   String? _error;
+  bool _locating = false;
+
+  /// GPS -> Nominatim (REST) -> street address in the field.
+  Future<void> _useLocation() async {
+    final arabic = context.isAr;
+    setState(() {
+      _locating = true;
+      _error = null;
+    });
+    try {
+      final pos = await AddressService.currentPosition();
+      final address = await AddressService.addressFor(pos.latitude, pos.longitude, arabic: arabic);
+      if (!mounted) return;
+      if (address == null) {
+        setState(() => _error = context.trRead('Couldn\'t find the address – please type it.',
+            'مقدرناش نلاقي العنوان – اكتبيه.'));
+      } else {
+        // The building / floor usually still needs adding by hand.
+        _address.text = address;
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e is StateError ? e.message : e.toString());
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -1024,7 +1051,19 @@ class _PlaceSheetState extends State<_PlaceSheet> {
                 errorText: _error,
               ),
             ),
-            const SizedBox(height: 14),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: _locating ? null : _useLocation,
+                icon: _locating
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.my_location_rounded, size: 18),
+                label: Text(_locating
+                    ? context.tr('Finding your address…', 'بندوّر على عنوانك…')
+                    : context.tr('Use my current location', 'استخدمي مكاني الحالي')),
+              ),
+            ),
+            const SizedBox(height: 8),
             FilledButton(onPressed: _save, child: Text(context.tr('Save', 'حفظ'))),
           ],
         ),

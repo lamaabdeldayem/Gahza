@@ -91,13 +91,18 @@ class AppRoutes {
   static bool canAccess(UserRole role, String location) {
     final path = Uri.parse(location).path;
 
-    // Client-only screens.
-    if (path == '/client' || path.startsWith('/client/') || path == match) {
+    // Client-only screens (+ reviewing a booking).
+    if (path == '/client' ||
+        path.startsWith('/client/') ||
+        path == match ||
+        (path.startsWith('/booking/') && path.endsWith('/review'))) {
       return role == UserRole.client;
     }
 
     // Artist workspace screens (+ answering a request).
-    if (artistOnlyRoutes.contains(path) || path.startsWith('/artist/request/')) {
+    if (artistOnlyRoutes.contains(path) ||
+        path.startsWith('/artist/request/') ||
+        (path.startsWith('/booking/') && path.endsWith('/scan'))) {
       return role == UserRole.artist;
     }
 
