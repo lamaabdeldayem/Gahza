@@ -181,17 +181,24 @@ API using the free-tier `gahza-ai-test` key supplied only through the local
 aggregation, summary persistence, and regeneration after a new review. These
 tests did not modify the live Firebase project.
 
-Required teammate integration:
+Required remaining integration and verification:
 
 1. Member 1 must deploy the Firestore rules/indexes to `(default)` and Storage
    rules to the default bucket.
-2. The Functions owner must deploy the updated review trigger and configure
-   `GEMINI_API_KEY` as a secret/runtime setting. The key must not be committed
-   or sent from the Flutter client.
-3. The Functions owner must verify the review query index and trigger region
-   against the actual `(default)` database location before deployment.
+2. `onReviewWritten` is now deployed to `zaffa-2c311` in `us-central1` as a
+   Node.js 22 v2 Function. `GEMINI_API_KEY` Secret Manager version 1 is bound
+   to that Function. The key must not be committed or sent from the Flutter
+   client.
+3. The Functions owner must verify the deployed review query index and trigger
+   region against the actual `(default)` database location.
+4. The review owner must connect the real review-submission workflow and test
+   that a completed booking review triggers summary regeneration.
+5. A client/artist must open the live artist profile and verify that the
+   persisted summary is displayed after production propagation.
 
-No Firebase project settings, rules or Functions were deployed by Part 3.
+No Firestore or Storage rules were deployed by Part 3. The review-summary
+Function deployment is complete; live review submission and profile rendering
+remain to be verified.
 
 ## Android App Check
 

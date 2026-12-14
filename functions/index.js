@@ -12,6 +12,7 @@ const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 const { setGlobalOptions, logger } = require("firebase-functions/v2");
+const { defineSecret } = require("firebase-functions/params");
 const {
   onDocumentCreated,
   onDocumentUpdated,
@@ -20,6 +21,7 @@ const {
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 
 const REGION = "us-central1";
+const geminiApiKey = defineSecret("GEMINI_API_KEY");
 setGlobalOptions({ region: REGION, maxInstances: 5 });
 
 initializeApp();
@@ -71,7 +73,7 @@ function sanitizeGeminiError(value) {
 
 /** Generate summaries only from this trusted Functions trigger. */
 async function generateReviewSummary(texts) {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = geminiApiKey.value();
   if (!apiKey || texts.length === 0) return null;
 
   const response = await fetch(
@@ -346,7 +348,12 @@ exports.onMessageCreated = onDocumentCreated(
 // --------------------------------------------------------------------------
 // 4. Reviews -> artist rating (updates live on the profile)
 // --------------------------------------------------------------------------
-exports.onReviewWritten = onDocumentWritten("reviews/{reviewId}", async (event) => {
+exports.onReviewWritten = onDocumentWritten(
+  {
+    document: "reviews/{reviewId}",
+    secrets: [geminiApiKey],
+  },
+  async (event) => {
   const after = event.data.after.exists ? event.data.after.data() : null;
   const before = event.data.before.exists ? event.data.before.data() : null;
   const artistId = (after || before || {}).artistId;
@@ -373,7 +380,8 @@ exports.onReviewWritten = onDocumentWritten("reviews/{reviewId}", async (event) 
       after.text ? String(after.text).slice(0, 120) : "A client reviewed you.",
       after.bookingId, "review");
   }
-});
+  },
+);
 
 // --------------------------------------------------------------------------
 // 5. Day-before reminder (every day at 10:00 Cairo time)
