@@ -244,12 +244,13 @@ class _BookingPageState extends State<_BookingPage> {
                   _OfferHistory(booking: _b, by: by),
                 ],
 
-                if (kDebugMode && isArtist) ...[
+                if (isArtist) ...[
                   const SizedBox(height: 16),
-                  _ArtistDebugPanel(
+                  _ArtistDayOfCard(
                     booking: _b,
                     busy: _busy,
                     onTheWay: () => _run(() => BookingRepository.markOnTheWay(_b), 'Marked on the way'),
+                    onScan: () => context.push('/booking/${_b.id}/scan'),
                     onArrived: () => _run(() => BookingRepository.markArrived(_b), 'Checked in'),
                     onCompleted: () => _run(() => BookingRepository.markCompleted(_b), 'Marked completed'),
                   ),
@@ -582,6 +583,11 @@ class _QrCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(context.tr('Her scan confirms the visit and releases your deposit.', 'لما تمسحه بيتأكد إنها وصلت.'),
                     style: ZType.ui(size: 12, color: const Color(0xFFDCCFDD)).copyWith(height: 1.4)),
+                const SizedBox(height: 6),
+                SelectableText(
+                  [for (var i = 0; i < code.length; i += 4) code.substring(i, (i + 4).clamp(0, code.length))].join(' '),
+                  style: ZType.ui(size: 13, weight: FontWeight.w700, color: Colors.white).copyWith(letterSpacing: 1.5),
+                ),
               ],
             ),
           ),
@@ -891,14 +897,16 @@ class _OfferHistory extends StatelessWidget {
   }
 }
 
-/// DEBUG ONLY (hidden in release builds): the artist's day-of moves, so the
-/// team can test the whole flow before the QR scanner (Part 5) and the
-/// artist's day-of screen exist. Replying to requests has its own screen.
-class _ArtistDebugPanel extends StatelessWidget {
-  const _ArtistDebugPanel({
+/// The artist's day-of moves: on my way -> scan the client's QR (Part 5,
+/// /booking/:id/scan) -> completed. "Simulate QR check-in" stays for debug
+/// builds only (no camera on the web/emulator). Replying to requests has its
+/// own screen.
+class _ArtistDayOfCard extends StatelessWidget {
+  const _ArtistDayOfCard({
     required this.booking,
     required this.busy,
     required this.onTheWay,
+    required this.onScan,
     required this.onArrived,
     required this.onCompleted,
   });
@@ -906,6 +914,7 @@ class _ArtistDebugPanel extends StatelessWidget {
   final Booking booking;
   final bool busy;
   final VoidCallback onTheWay;
+  final VoidCallback onScan;
   final VoidCallback onArrived;
   final VoidCallback onCompleted;
 
@@ -913,41 +922,39 @@ class _ArtistDebugPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final next = BookingFlow.nextFor(booking.status, BookingActor.artist)
         .difference({BookingStatus.offered, BookingStatus.declined});
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: ZColors.warning, width: 1.5),
-        color: const Color(0xFFFFF8EC),
-      ),
+    if (next.isEmpty) return const SizedBox.shrink();
+    return SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.science_outlined, size: 18, color: ZColors.warning),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text('Artist day-of actions (debug only)',
-                    style: ZType.ui(size: 12.5, weight: FontWeight.w700, color: const Color(0xFF8A5A12))),
-              ),
-            ],
-          ),
+          Text(context.tr('ON THE DAY', 'يوم الحجز'),
+              style: ZType.ui(size: 11, weight: FontWeight.w700, color: ZColors.rosewoodDark)
+                  .copyWith(letterSpacing: 1.2)),
           const SizedBox(height: 10),
-          if (next.isEmpty)
-            Text('Nothing to do here now (reply to requests with the button above).', style: ZType.ui(size: 13, color: const Color(0xFF8A5A12))),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (next.contains(BookingStatus.onTheWay))
-                FilledButton(onPressed: busy ? null : onTheWay, child: const Text('On my way')),
-              if (next.contains(BookingStatus.arrived))
-                FilledButton(onPressed: busy ? null : onArrived, child: const Text('Simulate QR check-in')),
-              if (next.contains(BookingStatus.completed))
-                FilledButton(onPressed: busy ? null : onCompleted, child: const Text('Mark completed')),
-            ],
-          ),
+          if (next.contains(BookingStatus.onTheWay))
+            FilledButton.icon(
+              onPressed: busy ? null : onTheWay,
+              icon: const Icon(Icons.directions_car_outlined),
+              label: Text(context.tr('I\'m on my way', 'أنا في الطريق')),
+            ),
+          if (next.contains(BookingStatus.arrived)) ...[
+            FilledButton.icon(
+              onPressed: busy ? null : onScan,
+              icon: const Icon(Icons.qr_code_scanner),
+              label: Text(context.tr('Scan client\'s QR to check in', 'امسحي الـ QR بتاع العميلة')),
+            ),
+            if (kDebugMode)
+              TextButton(
+                onPressed: busy ? null : onArrived,
+                child: const Text('Simulate QR check-in (debug)'),
+              ),
+          ],
+          if (next.contains(BookingStatus.completed))
+            FilledButton.icon(
+              onPressed: busy ? null : onCompleted,
+              icon: const Icon(Icons.check_circle_outline),
+              label: Text(context.tr('Mark completed', 'خلصت')),
+            ),
         ],
       ),
     );

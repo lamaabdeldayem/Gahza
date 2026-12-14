@@ -20,6 +20,7 @@ import '../../models/artist.dart';
 import '../../models/review.dart';
 import '../../providers/session_provider.dart';
 import '../../repositories/artist_repository.dart';
+import '../../repositories/review_repository.dart';
 import '../../services/location_service.dart';
 import 'artist_widgets.dart';
 
@@ -543,6 +544,37 @@ class _ReviewsList extends StatelessWidget {
   const _ReviewsList({required this.stream});
   final Stream<List<Review>> stream;
 
+  /// Sends the review to the admin moderation queue (/admin/reviews).
+  Future<void> _report(BuildContext context, Review r, String uid) async {
+    final reason = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ctx.tr('Report this review?', 'تبلّغي عن التقييم ده؟')),
+        content: TextField(
+          controller: reason,
+          maxLength: 200,
+          decoration: InputDecoration(hintText: ctx.tr('Why? (optional)', 'ليه؟ (اختياري)')),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.tr('Cancel', 'إلغاء'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ctx.tr('Report', 'بلّغي'))),
+        ],
+      ),
+    );
+    final text = reason.text.trim();
+    reason.dispose();
+    if (ok != true || !context.mounted) return;
+    try {
+      await ReviewRepository.report(r.id, uid, text);
+      if (context.mounted) {
+        showSnack(context, context.trRead('Thanks – an admin will check it.', 'شكراً – الأدمن هيراجعه.'));
+      }
+    } catch (e) {
+      if (context.mounted) showSnack(context, e.toString(), error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
@@ -563,6 +595,7 @@ class _ReviewsList extends StatelessWidget {
           );
         }
         final arabic = context.isAr;
+        final uid = context.read<SessionProvider>().uid;
         return Column(
           children: [
             for (final r in reviews)
@@ -591,6 +624,14 @@ class _ReviewsList extends StatelessWidget {
                         ),
                         Text('★' * r.rating,
                             style: ZType.ui(size: 12, weight: FontWeight.w700, color: ZColors.rosewoodDark)),
+                        if (uid != null && uid != r.clientId && !r.reported)
+                          IconButton(
+                            tooltip: context.tr('Report review', 'بلّغي عن التقييم'),
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 18,
+                            icon: Icon(Icons.flag_outlined, color: t.hintColor),
+                            onPressed: () => _report(context, r, uid),
+                          ),
                       ],
                     ),
                     if (r.text.trim().isNotEmpty) ...[
