@@ -2,7 +2,7 @@
 //
 // Shown once after the first sign-in on a device, before any system
 // permission dialog: explains why Gahza wants each permission and only asks
-// the OS when the user taps "Allow" on that row.
+// the OS when the user switches that row on.
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +17,7 @@ import '../../core/theme.dart';
 import '../../models/app_user.dart';
 import '../../providers/session_provider.dart';
 import '../../services/local_store.dart';
+import '../../services/camera_permission.dart';
 import '../../services/location_service.dart';
 import '../../services/push_service.dart';
 
@@ -31,8 +32,6 @@ class PermissionsPrimer {
   static Future<void> markSeen() => LocalStore.settings.put(_key, true);
 }
 
-enum _Status { unknown, allowed, denied }
-
 class PermissionsScreen extends StatefulWidget {
   const PermissionsScreen({super.key});
 
@@ -40,45 +39,79 @@ class PermissionsScreen extends StatefulWidget {
   State<PermissionsScreen> createState() => _PermissionsScreenState();
 }
 
-class _PermissionsScreenState extends State<PermissionsScreen> {
-  _Status _notifications = _Status.unknown;
-  _Status _location = _Status.unknown;
+class _PermissionsScreenState extends State<PermissionsScreen> with WidgetsBindingObserver {
+  bool _notifications = false;
+  bool _location = false;
+  bool _camera = false;
   bool _asking = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadCurrent();
   }
 
-  /// Rows that are already allowed show as done instead of asking again.
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Coming back from the phone's settings: show what is allowed now.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadCurrent();
+  }
+
+  static bool _notifOk(NotificationSettings n) =>
+      n.authorizationStatus == AuthorizationStatus.authorized ||
+      n.authorizationStatus == AuthorizationStatus.provisional;
+
+  static bool _locOk(LocationPermission l) =>
+      l == LocationPermission.whileInUse || l == LocationPermission.always;
+
   Future<void> _loadCurrent() async {
     try {
       final n = await FirebaseMessaging.instance.getNotificationSettings();
       final l = await Geolocator.checkPermission();
+      final c = await CameraPermission.status();
       if (!mounted) return;
       setState(() {
-        if (n.authorizationStatus == AuthorizationStatus.authorized ||
-            n.authorizationStatus == AuthorizationStatus.provisional) {
-          _notifications = _Status.allowed;
-        }
-        if (l == LocationPermission.whileInUse || l == LocationPermission.always) {
-          _location = _Status.allowed;
-        }
+        _notifications = _notifOk(n);
+        _location = _locOk(l);
+        _camera = c == CameraAccess.granted;
       });
     } catch (e) {
       debugPrint('Permission check failed: $e');
     }
   }
 
-  Future<void> _askNotifications() async {
+  /// Phones only let the user take a permission back (or give one they
+  /// refused before) in Settings, so those cases open Gahza's settings page.
+  Future<void> _openSettings() async {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(context.tr(
+        "Change this in your phone's settings for Gahza.",
+        'غيّري ده من إعدادات الموبايل لجاهزة.',
+      )),
+    ));
+    await Geolocator.openAppSettings();
+  }
+
+  Future<void> _toggleNotifications(bool on) async {
+    if (!on) return _openSettings();
     setState(() => _asking = true);
     try {
+      final before = await FirebaseMessaging.instance.getNotificationSettings();
+      if (before.authorizationStatus == AuthorizationStatus.denied) {
+        await _openSettings();
+        return;
+      }
       final result = await FirebaseMessaging.instance.requestPermission();
-      final ok = result.authorizationStatus == AuthorizationStatus.authorized ||
-          result.authorizationStatus == AuthorizationStatus.provisional;
+      final ok = _notifOk(result);
       if (!mounted) return;
-      setState(() => _notifications = ok ? _Status.allowed : _Status.denied);
+      setState(() => _notifications = ok);
       final uid = context.read<SessionProvider>().uid;
       if (ok && uid != null) await PushService.registerUser(uid);
     } catch (e) {
@@ -88,14 +121,36 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
     }
   }
 
-  Future<void> _askLocation() async {
+  Future<void> _toggleLocation(bool on) async {
+    if (!on) return _openSettings();
     setState(() => _asking = true);
     try {
+      if (await Geolocator.checkPermission() == LocationPermission.deniedForever) {
+        await _openSettings();
+        return;
+      }
       final pos = await LocationService.requestAndRefresh();
       final ok = pos != null || await LocationService.isAllowed();
-      if (mounted) setState(() => _location = ok ? _Status.allowed : _Status.denied);
+      if (mounted) setState(() => _location = ok);
     } catch (e) {
       debugPrint('Location permission failed: $e');
+    } finally {
+      if (mounted) setState(() => _asking = false);
+    }
+  }
+
+  Future<void> _toggleCamera(bool on) async {
+    if (!on) return _openSettings();
+    setState(() => _asking = true);
+    try {
+      if (await CameraPermission.status() == CameraAccess.blocked) {
+        await _openSettings();
+        return;
+      }
+      final result = await CameraPermission.request();
+      if (mounted) setState(() => _camera = result == CameraAccess.granted);
+    } catch (e) {
+      debugPrint('Camera permission failed: $e');
     } finally {
       if (mounted) setState(() => _asking = false);
     }
@@ -104,6 +159,8 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
   Future<void> _finish() async {
     await PermissionsPrimer.markSeen();
     if (!mounted) return;
+    // Opened from Profile → just go back there.
+    if (context.canPop()) return context.pop();
     final role = context.read<SessionProvider>().role;
     context.go(role == null ? AppRoutes.splash : AppRoutes.homeFor(role));
   }
@@ -136,8 +193,8 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                       : context.tr(
                           'Know the moment an artist replies, confirms your booking or sends you a message.',
                           'اعرفي أول ما الأرتست ترد أو تأكد الحجز أو تبعتلك رسالة.'),
-                  status: _notifications,
-                  onAllow: _asking ? null : _askNotifications,
+                  value: _notifications,
+                  onChanged: _asking ? null : _toggleNotifications,
                 ),
                 const SizedBox(height: 14),
                 _PermissionCard(
@@ -150,27 +207,29 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                       : context.tr(
                           'See which artists are near you and how far they are. Your location stays on your phone.',
                           'شوفي الأرتستات القريبة منك وبعدهم قد إيه. مكانك بيفضل على موبايلك.'),
-                  status: _location,
-                  onAllow: _asking ? null : _askLocation,
+                  value: _location,
+                  onChanged: _asking ? null : _toggleLocation,
                 ),
                 const SizedBox(height: 14),
                 _PermissionCard(
                   icon: Icons.photo_camera_outlined,
-                  title: context.tr('Camera & photos', 'الكاميرا والصور'),
-                  reason: context.tr(
-                    "Only when you add a photo (your profile picture or an inspiration look). We'll ask then.",
-                    'بس لما تضيفي صورة (صورتك الشخصية أو لوك عاجبك). هنسألك ساعتها.',
-                  ),
-                  status: _Status.unknown,
-                  onAllow: null,
-                  infoOnly: true,
+                  title: context.tr('Camera', 'الكاميرا'),
+                  reason: isArtist
+                      ? context.tr(
+                          'Take a profile photo or send a picture in chat. Choosing from your gallery never needs this.',
+                          'صوّري صورة لبروفايلك أو ابعتي صورة في الشات. اختيار صورة من المعرض مش محتاج ده.')
+                      : context.tr(
+                          'Take a photo of a look you love or for your profile. Choosing from your gallery never needs this.',
+                          'صوّري لوك عاجبك أو صورة لبروفايلك. اختيار صورة من المعرض مش محتاج ده.'),
+                  value: _camera,
+                  onChanged: _asking ? null : _toggleCamera,
                 ),
               ],
             ),
           ),
           GahzaBottomBar(
             child: GahzaPrimaryButton(
-              label: context.tr('Continue', 'كمّلي'),
+              label: context.canPop() ? context.tr('Done', 'تمام') : context.tr('Continue', 'كمّلي'),
               onPressed: _asking ? null : _finish,
             ),
           ),
@@ -185,46 +244,19 @@ class _PermissionCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.reason,
-    required this.status,
-    required this.onAllow,
-    this.infoOnly = false,
+    required this.value,
+    required this.onChanged,
   });
 
   final IconData icon;
   final String title;
   final String reason;
-  final _Status status;
-  final VoidCallback? onAllow;
-  final bool infoOnly;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-
-    Widget trailing;
-    if (infoOnly) {
-      trailing = const SizedBox.shrink();
-    } else if (status == _Status.allowed) {
-      final green = ZColors.isDark ? const Color(0xFF7FD1A3) : ZColors.success;
-      trailing = Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.check_circle_rounded, size: 18, color: green),
-        const SizedBox(width: 4),
-        Text(context.tr('Allowed', 'تمام'),
-            style: ZType.ui(size: 13, weight: FontWeight.w700, color: green)),
-      ]);
-    } else if (status == _Status.denied) {
-      trailing = Text(context.tr('Not now', 'مش دلوقتي'),
-          style: ZType.ui(size: 13, weight: FontWeight.w600, color: scheme.onSurfaceVariant));
-    } else {
-      trailing = FilledButton(
-        onPressed: onAllow,
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(0, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-        ),
-        child: Text(context.tr('Allow', 'اسمحي')),
-      );
-    }
 
     return GahzaCard(
       child: Row(
@@ -247,7 +279,11 @@ class _PermissionCard extends StatelessWidget {
                       child: Text(title,
                           style: ZType.ui(size: 15.5, weight: FontWeight.w700, color: scheme.onSurface)),
                     ),
-                    trailing,
+                    Switch.adaptive(
+                      value: value,
+                      onChanged: onChanged,
+                      activeTrackColor: ZColors.rosewood,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 4),

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/app_routes.dart';
 import '../../core/constants.dart';
 import '../../core/gahza_ui.dart';
 import '../../core/l10n.dart';
@@ -164,6 +165,13 @@ class ProfileScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           GahzaLabel(context.tr('Settings', 'الإعدادات'), icon: Icons.tune_rounded),
+                          GahzaTile(
+                            icon: Icons.verified_user_outlined,
+                            title: context.tr('Permissions', 'الأذونات'),
+                            subtitle: context.tr('Notifications, location, camera', 'الإشعارات، الموقع، الكاميرا'),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () => context.push(AppRoutes.permissionSettings),
+                          ),
                           GahzaTile(
                             icon: Icons.dark_mode_outlined,
                             title: context.tr('Theme', 'الثيم'),

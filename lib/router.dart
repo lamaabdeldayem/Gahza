@@ -189,6 +189,12 @@ GoRouter buildRouter(SessionProvider session) {
       ),
 
       GoRoute(
+        path: AppRoutes.permissionSettings,
+        name: 'permissionSettings',
+        builder: (_, _) => const PermissionsScreen(),
+      ),
+
+      GoRoute(
         path: AppRoutes.artistOnboarding,
         name: 'artistOnboarding',
         builder: (_, _) => const ArtistOnboardingScreen(),

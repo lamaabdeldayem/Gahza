@@ -16,6 +16,7 @@ class AppRoutes {
 
   // Common
   static const editProfile = '/profile/edit';
+  static const permissionSettings = '/profile/permissions';
 
   // Client
   static const clientHome = '/client/discover';
