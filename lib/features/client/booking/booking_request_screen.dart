@@ -404,7 +404,7 @@ class _BookingFormState extends State<_BookingForm> {
                           label: context.tr('DATE', 'الميعاد'),
                           value: _draft.date == null
                               ? context.tr('Pick a date', 'اختاري يوم')
-                              : DateFormat('EEE, d MMM').format(_draft.date!),
+                              : DateFormat('EEE, d MMM').formatL(_draft.date!),
                           detail: _timeLabel(context, _draft.startTime) ??
                               context.tr('and a start time', 'وساعة البداية'),
                           error: issues.contains(DraftIssue.date) ||
@@ -513,7 +513,7 @@ class _BookingFormState extends State<_BookingForm> {
 String? _timeLabel(BuildContext context, String? hhmm) {
   final t = BookingDraft.parseTime(hhmm);
   if (t == null) return null;
-  return TimeOfDay(hour: t.$1, minute: t.$2).format(context);
+  return TimeOfDay(hour: t.$1, minute: t.$2).formatL(context);
 }
 
 // =========================================================================
@@ -545,7 +545,7 @@ class _DraftBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final when = savedAt == null ? '' : ' · ${DateFormat('d MMM, h:mm a').format(savedAt!)}';
+    final when = savedAt == null ? '' : ' · ${DateFormat('d MMM, h:mm a').formatL(savedAt!)}';
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
       decoration: BoxDecoration(color: ZColors.blush, borderRadius: BorderRadius.circular(14)),
@@ -889,7 +889,7 @@ class _EstimateCard extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Expanded(child: Text(context.tr('Deposit to confirm', 'العربون للتأكيد'), style: ZType.ui(size: 13, color: label))),
-              Text('${(AppConst.depositRate * 100).round()}%', style: ZType.display(size: 22, color: Colors.white)),
+              Text(localDigits('${(AppConst.depositRate * 100).round()}%'), style: ZType.display(size: 22, color: Colors.white)),
             ],
           ),
           const SizedBox(height: 6),

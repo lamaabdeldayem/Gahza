@@ -110,7 +110,7 @@ class RatingLabel extends StatelessWidget {
         const Icon(Icons.star_rounded, size: 17, color: ZColors.rosewood),
         const SizedBox(width: 2),
         Text(
-          count == 0 ? context.tr('New', 'جديدة') : '${rating.toStringAsFixed(1)} ($count)',
+          count == 0 ? context.tr('New', 'جديدة') : localDigits('${rating.toStringAsFixed(1)} ($count)'),
           style: ZType.ui(size: 13, weight: FontWeight.w700, color: count == 0 ? hint : null),
         ),
       ],
@@ -166,7 +166,7 @@ class TopArtistCard extends StatelessWidget {
                         children: [
                           const Icon(Icons.star_rounded, size: 13, color: ZColors.rosewood),
                           const SizedBox(width: 3),
-                          Text(artist.rating.toStringAsFixed(1),
+                          Text(localDigits(artist.rating.toStringAsFixed(1)),
                               style: ZType.ui(size: 11, weight: FontWeight.w700, color: ZColors.inkOnLight)),
                         ],
                       ),

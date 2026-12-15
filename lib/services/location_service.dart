@@ -39,8 +39,12 @@ class LocationService {
       if (!await Geolocator.isLocationServiceEnabled()) return current.value;
       if (!await isAllowed()) return current.value;
 
-      final last = await Geolocator.getLastKnownPosition(forceAndroidLocationManager: true);
-      if (last != null && current.value == null) current.value = last;
+      // Not supported in browsers (it throws), so web goes straight to a
+      // fresh fix instead of giving up here.
+      if (!kIsWeb) {
+        final last = await Geolocator.getLastKnownPosition(forceAndroidLocationManager: true);
+        if (last != null && current.value == null) current.value = last;
+      }
 
       final fresh = await Geolocator.getCurrentPosition(
         locationSettings: defaultTargetPlatform == TargetPlatform.android
@@ -65,8 +69,15 @@ class LocationService {
 
   /// Asks for permission (system dialog), then fetches. Returns null if denied.
   static Future<Position?> requestAndRefresh() async {
-    var p = await Geolocator.checkPermission();
-    if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+    LocationPermission p;
+    try {
+      p = await Geolocator.checkPermission();
+      if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+    } catch (e) {
+      // Browsers without the Permissions API: just ask for the position.
+      if (!kIsWeb) rethrow;
+      return refresh();
+    }
     if (p != LocationPermission.whileInUse && p != LocationPermission.always) {
       return null;
     }

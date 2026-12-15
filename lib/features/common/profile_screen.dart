@@ -70,8 +70,8 @@ class ProfileScreen extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Text(context.tr('Profile', 'حسابي'),
-                            style: ZType.ui(size: 13, weight: FontWeight.w700, color: kHeaderSoft)),
+                        // Same title style as the other tabs (Chats, Bookings…).
+                        Text(context.tr('Profile', 'حسابي'), style: ZType.display(size: 28, color: Colors.white)),
                         const Spacer(),
                         HeaderIconButton(
                           icon: Icons.edit_outlined,
@@ -80,7 +80,7 @@ class ProfileScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 14),
                     Row(
                       children: [
                         Container(
@@ -96,7 +96,7 @@ class ProfileScreen extends StatelessWidget {
                               Text(user.name,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: ZType.display(size: 28, color: Colors.white).copyWith(height: 1.05)),
+                                  style: ZType.display(size: 24, color: Colors.white).copyWith(height: 1.05)),
                               const SizedBox(height: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

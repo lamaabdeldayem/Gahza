@@ -42,7 +42,15 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png" />
 
-  <title>zaffa</title>
+  <title>Gahza</title>
+  <meta name="theme-color" content="#C98BA6">
+  <style>
+    /* Same loading screen as the phones: brand pink, mirror in the middle.
+       Flutter's own splash takes over in the same spot. */
+    body { margin: 0; background: #C98BA6; }
+    #splash { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #splash img { width: 180px; height: 180px; }
+  </style>
   <link rel="manifest" href="manifest.json">
   <!-- Google Maps for the web app. Key "Zaffa Maps – Web" (restricted to our
        websites, so it is safe to be public). -->
@@ -50,6 +58,7 @@
 </head>
 
 <body>
+  <div id="splash"><img src="icons/Icon-512.png" alt="Gahza"></div>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

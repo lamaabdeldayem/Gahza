@@ -12,8 +12,17 @@ import '../../models/booking_flow.dart';
 
 /// "Fri, 12 Dec · 7:00 PM"
 String bookingWhen(BuildContext context, Booking b) {
-  final time = TimeOfDay.fromDateTime(b.date).format(context);
-  return '${DateFormat('EEE, d MMM').format(b.date)} · $time';
+  final time = TimeOfDay.fromDateTime(b.date).formatL(context);
+  return '${DateFormat('EEE, d MMM').formatL(b.date)} · $time';
+}
+
+/// The area part of a booking address. New bookings save "Area · street";
+/// older ones "street, Area". "" when there is no address.
+String areaOf(String address) {
+  final a = address.trim();
+  if (a.isEmpty) return '';
+  if (a.contains(' · ')) return a.split(' · ').first.trim();
+  return a.split(',').last.trim();
 }
 
 /// Short status text from the point of view of [by].

@@ -19,6 +19,10 @@ class FirebaseEnvironment {
 
   static const String demoProjectId = 'demo-zaffa';
 
+  /// Firestore emulator port; change with
+  /// --dart-define=FIRESTORE_EMULATOR_PORT=8085 when 8080 is taken.
+  static const int firestorePort = int.fromEnvironment('FIRESTORE_EMULATOR_PORT', defaultValue: 8080);
+
   static String get emulatorHost {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       return '10.0.2.2';
@@ -39,7 +43,7 @@ class FirebaseEnvironment {
 
       await FirebaseAuth.instance.useAuthEmulator(emulatorHost, 9099);
 
-      FirebaseFirestore.instance.useFirestoreEmulator(emulatorHost, 8080);
+      FirebaseFirestore.instance.useFirestoreEmulator(emulatorHost, firestorePort);
 
       FirebaseFirestore.instance.settings = const Settings(
         persistenceEnabled: false,
@@ -53,7 +57,7 @@ class FirebaseEnvironment {
       debugPrint('Project: $demoProjectId');
       debugPrint('Host: $emulatorHost');
       debugPrint('Auth: 9099');
-      debugPrint('Firestore: 8080');
+      debugPrint('Firestore: $firestorePort');
       debugPrint('Storage: 9199');
       debugPrint('====================================');
     } else {

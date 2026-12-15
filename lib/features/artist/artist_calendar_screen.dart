@@ -150,7 +150,7 @@ class _CalendarBodyState extends State<_CalendarBody> {
                         icon: const Icon(Icons.chevron_left),
                       ),
                       Expanded(
-                        child: Text(DateFormat('MMMM yyyy').format(_month),
+                        child: Text(DateFormat('MMMM yyyy').formatL(_month),
                             textAlign: TextAlign.center, style: ZType.display(size: 24, color: t.colorScheme.onSurface)),
                       ),
                       IconButton(
@@ -289,7 +289,7 @@ class _DayCell extends StatelessWidget {
             children: [
               saving
                   ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text('$day',
+                  : Text(localDigits(day),
                       style: ZType.ui(
                         size: 14,
                         weight: blocked || isToday ? FontWeight.w700 : FontWeight.w500,

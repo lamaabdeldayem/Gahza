@@ -54,7 +54,7 @@ class FavoritesScreen extends StatelessWidget {
                   leading: ArtistPhoto(url: card['photoUrl'] as String?, name: name, size: 52),
                   title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(
-                    '${count == 0 ? context.tr('New', 'جديدة') : '★ ${rating.toStringAsFixed(1)}'}'
+                    '${count == 0 ? context.tr('New', 'جديدة') : '★ ${localDigits(rating.toStringAsFixed(1))}'}'
                     ' · ${context.tr('from ${egp(priceFrom)}', 'من ${egp(priceFrom)}')}',
                   ),
                   trailing: IconButton(

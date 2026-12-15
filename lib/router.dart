@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'services/local_store.dart';
 
 import 'core/app_routes.dart';
 import 'core/artist_onboarding_gate.dart';
@@ -173,7 +174,13 @@ GoRouter buildRouter(SessionProvider session) {
         // /sign-up?role=client|artist comes from Welcome, where the role was
         // already picked, so the sign-up form doesn't ask again.
         builder: (_, state) {
-          final role = state.uri.queryParameters['role'];
+          // The query can be lost (e.g. the app reopening on this page), so
+          // the choice is also kept on the device when Welcome makes it.
+          final fromUrl = state.uri.queryParameters['role'];
+          if (fromUrl == 'artist' || fromUrl == 'client') {
+            LocalStore.settings.put('signUpRole', fromUrl);
+          }
+          final role = fromUrl ?? LocalStore.settings.get('signUpRole') as String?;
           return SignUpScreen(
             initialRole: role == 'artist' ? UserRole.artist : UserRole.client,
             roleChosen: role == 'artist' || role == 'client',

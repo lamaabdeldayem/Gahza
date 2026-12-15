@@ -5,7 +5,10 @@
 // the form screens use the same design system.
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../core/app_routes.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/l10n.dart';
@@ -50,20 +53,47 @@ class GahzaWordmark extends StatelessWidget {
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
+  /// The app icon's pink. The phone's own launch screen (Android
+  /// launch_background.xml, iOS LaunchScreen.storyboard, web index.html) is
+  /// this colour with the same 180-point mirror in the middle, so this
+  /// screen continues it seamlessly and only adds the name underneath.
+  static const pink = Color(0xFFC98BA6);
+
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: ZColors.aubergine,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: pink,
+        body: Stack(
           children: [
-            GahzaWordmark(size: 56, arabicColor: ZColors.pinkLight),
-            SizedBox(height: 32),
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+            Center(
+              child: Image.asset('assets/images/splash_mirror.png', width: 180, height: 180),
+            ),
+            Align(
+              alignment: Alignment.center,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 290),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const GahzaWordmark(
+                      size: 40,
+                      color: ZColors.aubergine,
+                      arabicColor: Colors.white,
+                    ),
+                    const SizedBox(height: 22),
+                    SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: ZColors.aubergine.withValues(alpha: 0.7),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
@@ -203,8 +233,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             child: Text(context.tr("I'm an artist", 'أنا أرتست')),
           ),
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          // Wraps onto two lines on very narrow phones instead of overflowing.
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 context.tr('Already have an account?', 'عندك حساب؟'),
@@ -520,7 +552,9 @@ class _SignInScreenState extends State<SignInScreen> {
             _SwitchLink(
               text: context.tr('New to Gahza?', 'جديدة على جاهزة؟'),
               action: context.tr('Create an account', 'اعملي حساب'),
-              onPressed: () => context.pushReplacement('/sign-up'),
+              // Back to Welcome, where "Find my artist" / "I'm an artist"
+              // decides the role, so sign-up never has to ask it.
+              onPressed: () => context.go(AppRoutes.welcome),
             ),
           ],
         ),

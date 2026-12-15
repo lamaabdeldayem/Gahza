@@ -149,7 +149,7 @@ class _ChatTile extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    '$occasion · ${DateFormat('d MMM').format(b.date)}${closed ? ' · ${context.tr('closed', 'مقفول')}' : ''}',
+                    '$occasion · ${DateFormat('d MMM').formatL(b.date)}${closed ? ' · ${context.tr('closed', 'مقفول')}' : ''}',
                     style: ZType.ui(size: 12, color: ZColors.muted),
                   ),
                   const SizedBox(height: 3),
@@ -223,7 +223,7 @@ class _ChatsBadgeState extends State<ChatsBadge> {
         return Badge(
           isLabelVisible: n > 0,
           backgroundColor: ZColors.rosewood,
-          label: Text(n > 9 ? '9+' : '$n'),
+          label: Text(localDigits(n > 9 ? '9+' : '$n')),
           child: widget.child,
         );
       },

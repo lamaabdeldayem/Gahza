@@ -317,7 +317,7 @@ class _Stats extends StatelessWidget {
     return Row(
       children: [
         box(
-          reviews == 0 ? context.tr('New', 'جديدة') : '${artist.rating.toStringAsFixed(1)} ★',
+          reviews == 0 ? context.tr('New', 'جديدة') : '${localDigits(artist.rating.toStringAsFixed(1))} ★',
           reviews == 0
               ? context.tr('no reviews yet', 'لسه مفيش تقييمات')
               : context.tr('$reviews reviews', '$reviews تقييم'),
@@ -484,9 +484,10 @@ class _PortfolioGrid extends StatelessWidget {
 }
 
 String _duration(int minutes) {
-  if (minutes < 60) return '$minutes min';
+  if (minutes < 60) return appIsArabic ? localDigits('$minutes دقيقة') : '$minutes min';
   final hours = minutes / 60;
-  return hours == hours.roundToDouble() ? '${hours.round()} h' : '${hours.toStringAsFixed(1)} h';
+  final n = hours == hours.roundToDouble() ? '${hours.round()}' : hours.toStringAsFixed(1);
+  return appIsArabic ? localDigits('$n ساعة') : '$n h';
 }
 
 class _ServicesList extends StatelessWidget {
@@ -650,7 +651,7 @@ class _ReviewsList extends StatelessWidget {
                     ],
                     if (r.createdAt != null) ...[
                       const SizedBox(height: 4),
-                      Text(DateFormat.yMMMd().format(r.createdAt!), style: ZType.ui(size: 11, color: t.hintColor)),
+                      Text(DateFormat.yMMMd().formatL(r.createdAt!), style: ZType.ui(size: 11, color: t.hintColor)),
                     ],
                   ],
                 ),

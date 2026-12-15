@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import 'core/theme.dart';
@@ -71,6 +72,9 @@ class _ZaffaAppState extends State<ZaffaApp> {
       // Screens read ZColors' neutral tokens, which follow the active theme.
       // Re-key the tree when brightness flips so every screen repaints.
       builder: (context, child) {
+        // Dates, prices and numbers follow the app language
+        // ("الخميس، ١٧ ديسمبر", "٣٬٥٠٠ ج.م"); see core/l10n.dart.
+        Intl.defaultLocale = Localizations.localeOf(context).languageCode;
         final dark = Theme.of(context).brightness == Brightness.dark;
         ZColors.isDark = dark;
         return KeyedSubtree(key: ValueKey(dark), child: child!);

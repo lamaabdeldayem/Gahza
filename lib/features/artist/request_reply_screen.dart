@@ -261,7 +261,7 @@ class _Header extends StatelessWidget {
     final occasion = OccasionType.byId(b.occasionType).label(context.isAr);
     final since = b.statusTimes[b.status.value] ?? b.createdAt;
     final left = since == null ? null : since.add(const Duration(hours: kReplyWindowHours)).difference(DateTime.now());
-    final area = b.location.address.isEmpty ? '' : b.location.address.split(',').last.trim();
+    final area = areaOf(b.location.address);
     const soft = Color(0xFFDCCFDD);
 
     return Container(
@@ -602,6 +602,10 @@ class _BriefCardState extends State<_BriefCard> {
 
   static String _duration(int minutes) {
     final h = minutes ~/ 60, m = minutes % 60;
+    if (appIsArabic) {
+      if (h == 0) return localDigits('$m دقيقة');
+      return localDigits(m == 0 ? '$h ساعة' : '$h ساعة و$m دقيقة');
+    }
     if (h == 0) return '$m m';
     return m == 0 ? '$h h' : '$h h $m m';
   }
@@ -610,7 +614,7 @@ class _BriefCardState extends State<_BriefCard> {
     final parts = hhmm.split(':');
     final h = int.tryParse(parts.first);
     final m = parts.length > 1 ? int.tryParse(parts[1]) : null;
-    return h == null || m == null ? '—' : TimeOfDay(hour: h, minute: m).format(context);
+    return h == null || m == null ? '—' : TimeOfDay(hour: h, minute: m).formatL(context);
   }
 }
 

@@ -5,6 +5,7 @@
 // This is a fixed spot, not the artist's live location.
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/layout.dart';
@@ -47,7 +48,13 @@ class _StudioLocationPickerState extends State<StudioLocationPicker> {
 
   Future<void> _goToMe({bool ask = true}) async {
     setState(() => _locating = true);
-    final pos = ask ? await LocationService.requestAndRefresh() : await LocationService.refresh();
+    Position? pos;
+    try {
+      pos = await (ask ? LocationService.requestAndRefresh() : LocationService.refresh())
+          .timeout(const Duration(seconds: 20), onTimeout: () => null);
+    } catch (e) {
+      debugPrint('Locating failed: $e');
+    }
     if (!mounted) return;
     setState(() => _locating = false);
     if (pos == null) {
@@ -62,7 +69,11 @@ class _StudioLocationPickerState extends State<StudioLocationPicker> {
       return;
     }
     final here = LatLng(pos.latitude, pos.longitude);
-    await _map?.animateCamera(CameraUpdate.newLatLngZoom(here, 16));
+    // A map that failed to load (e.g. a refused web key) never finishes
+    // animating, so don't wait on it forever.
+    await _map
+        ?.animateCamera(CameraUpdate.newLatLngZoom(here, 16))
+        .timeout(const Duration(seconds: 3), onTimeout: () {});
   }
 
   @override

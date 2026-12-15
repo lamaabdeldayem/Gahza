@@ -440,7 +440,7 @@ class _Bubble extends StatelessWidget {
                   const SizedBox(width: 3),
                   Text(context.tr('Sending…', 'بيتبعت…'), style: ZType.ui(size: 11, color: ZColors.muted)),
                 ] else ...[
-                  Text(TimeOfDay.fromDateTime(sentAt(m)).format(context), style: ZType.ui(size: 11, color: ZColors.muted)),
+                  Text(TimeOfDay.fromDateTime(sentAt(m)).formatL(context), style: ZType.ui(size: 11, color: ZColors.muted)),
                   if (mine) ...[
                     const SizedBox(width: 4),
                     Icon(seen ? Icons.done_all_rounded : Icons.done_rounded,

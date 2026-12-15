@@ -39,16 +39,16 @@ String dayLabel(BuildContext context, DateTime d, {DateTime? now}) {
   final n = now ?? DateTime.now();
   if (sameDay(d, n)) return context.tr('Today', 'النهارده');
   if (sameDay(d, n.subtract(const Duration(days: 1)))) return context.tr('Yesterday', 'امبارح');
-  return DateFormat(d.year == n.year ? 'EEE, d MMM' : 'd MMM yyyy').format(d);
+  return DateFormat(d.year == n.year ? 'EEE, d MMM' : 'd MMM yyyy').formatL(d);
 }
 
 /// Time on the Chats list: "3:15 PM" today, "Yesterday", "Tue", or "12 Dec".
 String listTime(BuildContext context, DateTime d, {DateTime? now}) {
   final n = now ?? DateTime.now();
-  if (sameDay(d, n)) return TimeOfDay.fromDateTime(d).format(context);
+  if (sameDay(d, n)) return TimeOfDay.fromDateTime(d).formatL(context);
   if (sameDay(d, n.subtract(const Duration(days: 1)))) return context.tr('Yesterday', 'امبارح');
-  if (n.difference(d).inDays < 7) return DateFormat('EEE').format(d);
-  return DateFormat('d MMM').format(d);
+  if (n.difference(d).inDays < 7) return DateFormat('EEE').formatL(d);
+  return DateFormat('d MMM').formatL(d);
 }
 
 /// Chats list order: chats with messages first (newest message first), then

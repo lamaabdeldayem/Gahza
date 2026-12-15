@@ -123,4 +123,45 @@ void main() {
     expect(f.apply(all, distanceKm: (a) => km[a.uid]), [layla]);
     expect(f.apply(all, distanceKm: (_) => null), isEmpty);
   });
+
+  group('sort', () {
+    ArtistProfile a(String uid, {double rating = 0, int reviews = 0}) => ArtistProfile(
+          uid: uid,
+          displayName: uid,
+          rating: rating,
+          reviewCount: reviews,
+          services: [_service('Makeup', 1000, 1000)],
+        );
+    final low = a('low', rating: 3.9, reviews: 12);
+    final top = a('top', rating: 4.9, reviews: 3);
+    final topMore = a('topMore', rating: 4.9, reviews: 30);
+    final fresh = a('fresh');
+    final list = [fresh, low, top, topMore];
+
+    test('recommended keeps the original order and is not a filter', () {
+      final f = DiscoverFilters();
+      expect(f.sorted(list), list);
+      f.setSort(ArtistSort.rating);
+      expect(f.isActive, isFalse);
+    });
+
+    test('top rated: rating, then review count, unreviewed last', () {
+      final f = DiscoverFilters()..setSort(ArtistSort.rating);
+      expect(f.sorted(list), [topMore, top, low, fresh]);
+    });
+
+    test('closest: nearest first, artists without a distance last', () {
+      final km = {'low': 2.0, 'top': 9.5, 'fresh': 0.4};
+      final f = DiscoverFilters()..setSort(ArtistSort.closest);
+      expect(f.sorted(list, distanceKm: (x) => km[x.uid]), [fresh, low, top, topMore]);
+      expect(f.sorted(list, distanceKm: (_) => null), list);
+    });
+
+    test('sort applies to search results too', () {
+      final f = DiscoverFilters()
+        ..setQuery('o')
+        ..setSort(ArtistSort.rating);
+      expect(f.apply(list), [topMore, top, low]);
+    });
+  });
 }

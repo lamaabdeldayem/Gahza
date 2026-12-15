@@ -9,6 +9,9 @@ import '../../core/constants.dart';
 import '../../models/artist.dart';
 import '../../services/location_service.dart';
 
+/// How the artist lists are ordered. Not a filter: it never hides anyone.
+enum ArtistSort { recommended, closest, rating }
+
 class DiscoverFilters extends ChangeNotifier {
   /// The search box text; owned here so "Clear filters" can empty it.
   final searchController = TextEditingController();
@@ -22,6 +25,7 @@ class DiscoverFilters extends ChangeNotifier {
   String? _area;
   bool _nearMe = false;
   double? _maxPrice;
+  ArtistSort _sort = ArtistSort.recommended;
 
   String get query => _query;
   ServiceCategory? get category => _category;
@@ -29,6 +33,13 @@ class DiscoverFilters extends ChangeNotifier {
   String? get area => _area;
   bool get nearMe => _nearMe;
   double? get maxPrice => _maxPrice;
+  ArtistSort get sort => _sort;
+
+  void setSort(ArtistSort s) {
+    if (s == _sort) return;
+    _sort = s;
+    notifyListeners();
+  }
 
   /// Set from the filter sheet (shows a dot on the button).
   bool get hasSheetFilters => _area != null || _nearMe || _occasionId != null || _maxPrice != null;
@@ -106,7 +117,44 @@ class DiscoverFilters extends ChangeNotifier {
       ].join(' ').toLowerCase();
       return text.contains(_query);
     }).toList();
-    if (_nearMe) out.sort((a, b) => distanceKm(a)!.compareTo(distanceKm(b)!));
-    return out;
+    if (_nearMe && _sort == ArtistSort.recommended) {
+      out.sort((a, b) => distanceKm(a)!.compareTo(distanceKm(b)!));
+      return out;
+    }
+    return sorted(out, distanceKm: distanceKm);
+  }
+
+  /// [artists] in the chosen order. Closest: artists without a pinned
+  /// studio (or with no device location) go last. Top rated: rating, then
+  /// number of reviews; artists with no reviews go last. Ties keep their
+  /// original order.
+  List<ArtistProfile> sorted(
+    List<ArtistProfile> artists, {
+    double? Function(ArtistProfile) distanceKm = LocationService.distanceKm,
+  }) {
+    final indexed = artists.indexed.toList();
+    int byIndex((int, ArtistProfile) a, (int, ArtistProfile) b) => a.$1.compareTo(b.$1);
+    switch (_sort) {
+      case ArtistSort.recommended:
+        return List.of(artists);
+      case ArtistSort.closest:
+        indexed.sort((a, b) {
+          final da = distanceKm(a.$2), db = distanceKm(b.$2);
+          if (da == null && db == null) return byIndex(a, b);
+          if (da == null) return 1;
+          if (db == null) return -1;
+          final c = da.compareTo(db);
+          return c != 0 ? c : byIndex(a, b);
+        });
+      case ArtistSort.rating:
+        indexed.sort((a, b) {
+          final ra = a.$2.reviewCount == 0 ? -1.0 : a.$2.rating;
+          final rb = b.$2.reviewCount == 0 ? -1.0 : b.$2.rating;
+          var c = rb.compareTo(ra);
+          if (c == 0) c = b.$2.reviewCount.compareTo(a.$2.reviewCount);
+          return c != 0 ? c : byIndex(a, b);
+        });
+    }
+    return [for (final e in indexed) e.$2];
   }
 }

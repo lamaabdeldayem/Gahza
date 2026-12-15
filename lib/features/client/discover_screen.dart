@@ -493,15 +493,17 @@ class _OccasionCard extends StatelessWidget {
                   : context.tr('In $days days', 'بعد $days أيام');
           subtitle = [
             if (next.occasionType != 'other') OccasionType.byId(next.occasionType).label(arabic),
-            DateFormat('EEE, d MMM').format(next.date),
-            context.tr('$people ${people == 1 ? 'person' : 'people'}', '$people أشخاص'),
-            if (next.artistName.isNotEmpty) next.artistName,
+            DateFormat(arabic ? 'EEE، d MMM' : 'EEE, d MMM').formatL(next.date),
+            context.tr('$people ${people == 1 ? 'person' : 'people'}',
+                people == 1 ? 'شخص واحد' : people == 2 ? 'شخصين' : '$people أشخاص'),
+            // Isolated so an English name doesn't scramble the Arabic line.
+            if (next.artistName.isNotEmpty) '\u2068${next.artistName}\u2069',
           ].join(' · ');
           badge = Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(DateFormat('d').format(next.date), style: ZType.display(size: 30, color: Colors.white)),
-              Text(DateFormat('MMM').format(next.date).toUpperCase(),
+              Text(DateFormat('d').formatL(next.date), style: ZType.display(size: 30, color: Colors.white)),
+              Text(DateFormat('MMM').formatL(next.date).toUpperCase(),
                   style: ZType.ui(size: 10, weight: FontWeight.w600, color: const Color(0xFFDCCFDD))
                       .copyWith(letterSpacing: 0.6)),
             ],
@@ -762,7 +764,15 @@ class _ArtistsSection extends StatelessWidget {
         );
       case LiveStatus.ready:
         final all = live.data ?? const <ArtistProfile>[];
+        // Rebuild when the device location arrives, for "Closest".
+        return ValueListenableBuilder(
+          valueListenable: LocationService.current,
+          builder: (context, _, _) => _ready(context, all, filters, title),
+        );
+    }
+  }
 
+  Widget _ready(BuildContext context, List<ArtistProfile> all, DiscoverFilters filters, TextStyle title) {
         if (filters.isActive) {
           final results = filters.apply(all);
           return Column(
@@ -783,7 +793,9 @@ class _ArtistsSection extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
+              const _SortChips(),
+              const SizedBox(height: 10),
               if (results.isEmpty)
                 SizedBox(
                   height: 300,
@@ -812,7 +824,9 @@ class _ArtistsSection extends StatelessWidget {
           );
         }
 
-        final top = all.take(8).toList();
+        // Best rated first; the rest of the screen uses the chosen sort.
+        final top = (DiscoverFilters()..setSort(ArtistSort.rating)).sorted(all).take(8).toList();
+        final ordered = filters.sorted(all);
         final carouselHeight = 158 + MediaQuery.textScalerOf(context).scale(74);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -833,11 +847,75 @@ class _ArtistsSection extends StatelessWidget {
             const SizedBox(height: 22),
             Text(context.tr('All artists (${all.length})', 'كل الأرتستات (${all.length})'), style: title),
             const SizedBox(height: 10),
-            for (final a in all)
+            const _SortChips(),
+            const SizedBox(height: 12),
+            for (final a in ordered)
               Padding(padding: const EdgeInsets.only(bottom: 10), child: ArtistCard(artist: a)),
           ],
         );
+  }
+}
+
+/// Recommended / Closest / Top rated. "Closest" asks for location if it is
+/// off, and falls back to Recommended when the user says no.
+class _SortChips extends StatefulWidget {
+  const _SortChips();
+
+  @override
+  State<_SortChips> createState() => _SortChipsState();
+}
+
+class _SortChipsState extends State<_SortChips> {
+  bool _asking = false;
+
+  Future<void> _pick(ArtistSort s) async {
+    final filters = context.read<DiscoverFilters>();
+    if (s == ArtistSort.closest && LocationService.current.value == null) {
+      setState(() => _asking = true);
+      final p = await LocationService.requestAndRefresh();
+      if (!mounted) return;
+      setState(() => _asking = false);
+      if (p == null) {
+        showSnack(
+          context,
+          context.trRead('Turn on location to sort by distance.', 'افتحي الموقع عشان نرتب حسب المسافة.'),
+          error: true,
+        );
+        return;
+      }
     }
+    filters.setSort(s);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sort = context.select<DiscoverFilters, ArtistSort>((f) => f.sort);
+    final options = [
+      (ArtistSort.recommended, context.tr('Recommended', 'المقترحين'), Icons.auto_awesome_outlined),
+      (ArtistSort.closest, context.tr('Closest', 'الأقرب'), Icons.near_me_outlined),
+      (ArtistSort.rating, context.tr('Top rated', 'الأعلى تقييماً'), Icons.star_outline_rounded),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          Icon(Icons.sort_rounded, size: 18, color: ZColors.muted),
+          const SizedBox(width: 8),
+          for (final (s, label, icon) in options) ...[
+            ChoiceChip(
+              avatar: _asking && s == ArtistSort.closest
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(icon, size: 16),
+              label: Text(label),
+              selected: sort == s,
+              showCheckmark: false,
+              onSelected: _asking ? null : (_) => _pick(s),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
   }
 }
 

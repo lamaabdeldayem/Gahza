@@ -211,7 +211,7 @@ class _RequestCard extends StatelessWidget {
                     Text(
                       [
                         context.tr('$people ${people == 1 ? 'person' : 'people'}', '$people أشخاص'),
-                        if (b.location.address.isNotEmpty) b.location.address.split(',').last.trim(),
+                        if (areaOf(b.location.address).isNotEmpty) areaOf(b.location.address),
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -271,7 +271,7 @@ class _NewRequestsBadgeState extends State<NewRequestsBadge> {
         return Badge(
           isLabelVisible: n > 0,
           backgroundColor: ZColors.rosewood,
-          label: Text(n > 9 ? '9+' : '$n'),
+          label: Text(localDigits(n > 9 ? '9+' : '$n')),
           child: widget.child,
         );
       },

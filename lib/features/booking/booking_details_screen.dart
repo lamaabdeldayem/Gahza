@@ -622,7 +622,7 @@ class _Timeline extends StatelessWidget {
     String? when(BookingStatus s) {
       final at = b.statusTimes[s.value] ??
           (s == BookingStatus.offered ? b.statusTimes[BookingStatus.countered.value] : null);
-      return at == null ? null : DateFormat('d MMM, h:mm a').format(at);
+      return at == null ? null : DateFormat('d MMM, h:mm a').formatL(at);
     }
 
     return Column(
@@ -767,7 +767,7 @@ class _DetailsCard extends StatelessWidget {
                         final parts = p.time.split(':');
                         final h = int.tryParse(parts.first);
                         final m = parts.length > 1 ? int.tryParse(parts[1]) : null;
-                        return h == null || m == null ? '—' : TimeOfDay(hour: h, minute: m).format(context);
+                        return h == null || m == null ? '—' : TimeOfDay(hour: h, minute: m).formatL(context);
                       }(),
                       style: ZType.ui(size: 12, weight: FontWeight.w700, color: ZColors.blushText),
                     ),
@@ -887,7 +887,7 @@ class _OfferHistory extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Text(DateFormat('d MMM, h:mm a').format(o.at), style: ZType.ui(size: 11, color: t.hintColor)),
+                  Text(DateFormat('d MMM, h:mm a').formatL(o.at), style: ZType.ui(size: 11, color: t.hintColor)),
                 ],
               ),
             ),
