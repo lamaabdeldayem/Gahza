@@ -16,7 +16,6 @@ import '../../core/l10n.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../core/validators.dart';
-import '../../dev/dev_seed.dart';
 import '../../models/app_user.dart';
 import '../../providers/session_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -135,24 +134,6 @@ class ProfileScreen extends StatelessWidget {
                               subtitle: context.tr('What clients can book', 'اللي العملاء يقدروا يحجزوه'),
                               onTap: () => context.push('/artist/onboarding'),
                             ),
-                            // DEBUG ONLY: sample services + portfolio photos so
-                            // the artist shows up in Discover with a cover photo.
-                            if (kDebugMode)
-                              GahzaTile(
-                                icon: Icons.science_outlined,
-                                title: 'Add demo portfolio photos (debug)',
-                                subtitle: '3 photos + cover; fills only empty fields',
-                                onTap: () async {
-                                  try {
-                                    await seedDemoArtist(user.uid);
-                                    if (context.mounted) {
-                                      showSnack(context, 'Demo photos added. Check Discover as a client.');
-                                    }
-                                  } catch (e) {
-                                    if (context.mounted) showSnack(context, e.toString(), error: true);
-                                  }
-                                },
-                              ),
                           ],
                         ),
                       ),
