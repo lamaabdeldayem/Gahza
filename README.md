@@ -1,4 +1,4 @@
-# Zaffa 💍
+# Gahza💍
 Book makeup artists and hairstylists for your occasion – at home or at the venue.
 CSEN 1114 Mobile Application Development project · Flutter + Firebase + Gemini.
 
